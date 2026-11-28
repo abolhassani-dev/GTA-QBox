@@ -92,3 +92,36 @@ CreateThread(function()
         Wait(3000)
     end
 end)
+
+-- ─────────────────────────────────────────────────────────────
+-- console log: every line of the server window is also saved to
+-- <project>\logs\console-YYYY-MM-DD.log (works with start-console.bat too)
+-- ─────────────────────────────────────────────────────────────
+CreateThread(function()
+    if type(RegisterConsoleListener) ~= 'function' or type(io) ~= 'table' then
+        print('^3[mars_ops] console log not available on this server build^0')
+        return
+    end
+    local base = GetResourcePath(RES):gsub('\\', '/')
+    local root = base:match('^(.*)/server%-data/') or base
+    local dir = root .. '/logs/'
+    local buffer = {}
+
+    RegisterConsoleListener(function(channel, message)
+        message = tostring(message or ''):gsub('%^%d', ''):gsub('\27%[[%d;]*m', '')
+        if message == '' then return end
+        buffer[#buffer + 1] = ('[%s] [%s] %s'):format(os.date('%H:%M:%S'), channel or '?', message:gsub('[\r\n]+$', ''))
+    end)
+
+    while true do
+        Wait(2000)
+        if #buffer > 0 then
+            local f = io.open(dir .. 'console-' .. os.date('%Y-%m-%d') .. '.log', 'a')
+            if f then
+                f:write(table.concat(buffer, '\n'), '\n')
+                f:close()
+            end
+            buffer = {}
+        end
+    end
+end)
