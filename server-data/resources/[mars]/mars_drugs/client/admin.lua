@@ -83,6 +83,58 @@ local function openEffects()
     lib.showContext('mars_drugadmin_effects')
 end
 
+local function bmNotify(ok, msg) lib.notify({ title = 'Black market', description = msg, type = ok and 'success' or 'error' }) end
+
+function openBlackMarketAdmin()
+    local info = lib.callback.await('mars_drugs:admin:bmInfo', false)
+    if not info then return end
+    local h, m = math.floor(info.nextMove / 60), info.nextMove % 60
+    local options = {
+        { title = ('Dealer at spot #%s  •  %s'):format(tostring(info.current), info.open and 'OPEN' or 'closed'),
+          description = ('Game time %s  •  moves in %dh %dm%s'):format(info.time, h, m, info.forced ~= nil and '  •  TEST MODE' or ''),
+          icon = 'fa-solid fa-circle-info', readOnly = true },
+        { title = 'Teleport to the dealer', icon = 'fa-solid fa-location-arrow',
+          onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:bmGoto', false)) end },
+        { title = 'Test: always open', icon = 'fa-solid fa-moon',
+          onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:bmForce', false, 'open')); openBlackMarketAdmin() end },
+        { title = 'Test: always closed', icon = 'fa-solid fa-sun',
+          onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:bmForce', false, 'closed')); openBlackMarketAdmin() end },
+        { title = 'Use real night hours', icon = 'fa-solid fa-clock',
+          onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:bmForce', false, 'auto')); openBlackMarketAdmin() end },
+        { title = 'Move the dealer now', icon = 'fa-solid fa-shuffle',
+          onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:bmMove', false)); openBlackMarketAdmin() end },
+        { title = 'Add a dealer spot where I stand', icon = 'fa-solid fa-plus',
+          onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:bmAddSpot', false)); openBlackMarketAdmin() end },
+        { title = 'Move the informant here', icon = 'fa-solid fa-person',
+          onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:moveInformant', false)) end },
+    }
+    local spotOptions = {}
+    for _, sp in ipairs(info.spots) do
+        spotOptions[#spotOptions + 1] = {
+            title = ('Spot #%d%s'):format(sp.id, sp.current and '  ← dealer is here' or ''),
+            description = ('%.0f, %.0f'):format(sp.coords.x, sp.coords.y), icon = 'fa-solid fa-map-pin', arrow = true,
+            onSelect = function()
+                lib.registerContext({ id = 'mars_bm_spot', title = ('Spot #%d'):format(sp.id), menu = 'mars_bm_spots', options = {
+                    { title = 'Teleport here', icon = 'fa-solid fa-location-arrow',
+                      onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:bmGoto', false, sp.id)) end },
+                    { title = 'Delete this spot', icon = 'fa-solid fa-trash',
+                      onSelect = function()
+                          if lib.alertDialog({ header = 'Delete spot', content = ('Delete spot #%d?'):format(sp.id), centered = true, cancel = true }) == 'confirm' then
+                              bmNotify(lib.callback.await('mars_drugs:admin:bmDeleteSpot', false, sp.id))
+                          end
+                      end },
+                } })
+                lib.showContext('mars_bm_spot')
+            end,
+        }
+    end
+    lib.registerContext({ id = 'mars_bm_spots', title = ('Dealer spots (%d)'):format(#spotOptions), menu = 'mars_bm_admin', options = spotOptions })
+    options[#options + 1] = { title = ('All spots (%d) ▸'):format(#spotOptions), icon = 'fa-solid fa-list', arrow = true,
+        onSelect = function() lib.showContext('mars_bm_spots') end }
+    lib.registerContext({ id = 'mars_bm_admin', title = 'Black market', menu = 'mars_drugadmin', options = options })
+    lib.showContext('mars_bm_admin')
+end
+
 openMain = function()
     local options = {}
     for _, e in ipairs(Config.Editable) do
@@ -113,6 +165,10 @@ openMain = function()
             lib.registerContext({ id = 'mars_drugadmin_places', title = 'Locations', menu = 'mars_drugadmin', options = opts })
             lib.showContext('mars_drugadmin_places')
         end,
+    }
+    options[#options + 1] = {
+        title = 'Black market ▸', description = 'Where the dealer is, test open/closed, spots, informant',
+        icon = 'fa-solid fa-user-secret', arrow = true, onSelect = function() openBlackMarketAdmin() end,
     }
     options[#options + 1] = {
         title = 'Reset everything to defaults', icon = 'fa-solid fa-rotate-left',

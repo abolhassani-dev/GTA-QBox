@@ -5,7 +5,7 @@ lua54 'yes'
 name 'mars_drugs'
 author 'Mars Community 2'
 description 'Mars drug system v2: cannabis, mushrooms, coca; quality, effects, in-game admin'
-version '2.1.2'
+version '2.2.0'
 
 shared_scripts {
     '@ox_lib/init.lua',
@@ -16,12 +16,14 @@ client_scripts {
     'client/main.lua',
     'client/effects.lua',
     'client/admin.lua',
+    'client/blackmarket.lua',
 }
 
 server_scripts {
     '@oxmysql/lib/MySQL.lua',
     'server/main.lua',
     'server/admin.lua',
+    'server/blackmarket.lua',
 }
 
 dependencies {

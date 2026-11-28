@@ -75,6 +75,9 @@ lib.callback.register('mars_drugs:server:getSettings', function() return overrid
 -- shared with server/admin.lua
 MarsDrugs = {
     plants = plants,
+    isPolice = isPolice,
+    getPlayer = getPlayer,
+    citizenId = citizenId,
     applyOverride = applyOverride,
     overrides = overrides,
     defaults = defaults,
@@ -137,7 +140,8 @@ MySQL.ready(function()
     local settingCount = 0
     for _, r in ipairs(MySQL.query.await('SELECT * FROM mars_drugs_settings') or {}) do
         local value = json.decode(r.value)
-        if value ~= nil and applyOverride(r.path, value) then settingCount = settingCount + 1 end
+        -- paths starting with _ are internal state (e.g. the black market), not settings
+        if value ~= nil and r.path:sub(1, 1) ~= '_' and applyOverride(r.path, value) then settingCount = settingCount + 1 end
     end
 
     local rows = MySQL.query.await('SELECT * FROM mars_drug_plants') or {}
@@ -690,8 +694,9 @@ local function shopItems()
     local list = {}
     for _, key in ipairs(Config.StrainOrder) do
         local s = Config.Strains[key]
-        if s and s.enabled ~= false then
-            local meta = Config.SeedMeta(key)
+        -- Garden Supplies only sells cannabis seeds; the rest is black market
+        if s and s.enabled ~= false and s.category == 'weed' then
+            local meta = Config.SeedMeta(key, nil, 'shop')
             list[#list + 1] = { name = 'mars_seed', label = meta.label, description = meta.description,
                                 price = s.seedPrice, metadata = meta, seed = true }
         end

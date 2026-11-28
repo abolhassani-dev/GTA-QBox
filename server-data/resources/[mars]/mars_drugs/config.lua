@@ -184,7 +184,6 @@ Config.Shop = {
         { name = 'weed_nutrition', price = 60 },
         { name = 'empty_weed_bag', price = 5 },
         { name = 'rolling_paper',  price = 3 },
-        { name = 'mars_chemicals', price = 120 },
     },
 }
 
@@ -247,6 +246,62 @@ Config.Light = {
 Config.LampProp = `prop_worklight_03b`
 Config.LampPropFallback = `prop_worklight_04a`
 
+-- ── Black market (secret dealer, night only, moves every day) ──
+Config.BlackMarket = {
+    ped = `s_m_y_dealer_01`, pedFallback = `g_m_y_mexgoon_01`,
+    openHour = 22, closeHour = 5,      -- in-game hours (22:00 - 05:00)
+    rotateHours = 24,                  -- real hours between moves
+    noRepeat = 5,                      -- the last N spots are never used again right away
+    policeRadius = 30.0,               -- on-duty police this close = the dealer leaves for another spot
+    showDistance = 120.0,              -- the dealer (and his fire barrel) appear within this distance
+    repDiscount = 10,                  -- % cheaper from Street reputation "Hustler" (level 2) up
+    weedSeedMult = 1.5,                -- black market weed seeds cost x this (better genetics)
+    items = {                          -- pots + chemicals; seeds are added from the strains
+        { name = 'mars_pot_plastic', price = 80 },
+        { name = 'mars_pot_fabric',  price = 200 },
+        { name = 'mars_pot_smart',   price = 450 },
+        { name = 'mars_chemicals',   price = 150 },
+    },
+    -- default spots (admins can add / remove spots in game: /drugadmin -> Black market)
+    spots = {
+        vec4(171.6, -3091.2, 5.9, 90.0),     -- Elysian Island docks
+        vec4(1016.4, -3105.6, 5.9, 0.0),     -- port containers
+        vec4(-129.4, -2526.8, 6.0, 230.0),   -- terminal warehouses
+        vec4(899.1, -2286.2, 30.5, 175.0),   -- Cypress Flats
+        vec4(1380.2, -2080.4, 52.0, 40.0),   -- El Burro Heights
+        vec4(500.2, -640.4, 24.8, 260.0),    -- La Mesa rail yard
+        vec4(1186.3, -735.2, 57.6, 90.0),    -- Mirror Park railway
+        vec4(105.4, -1940.6, 20.8, 50.0),    -- Grove Street back alley
+        vec4(476.8, -1784.4, 28.6, 320.0),   -- Rancho
+        vec4(-1650.2, -1080.6, 13.1, 50.0),  -- under Del Perro pier
+        vec4(-3180.4, 1090.6, 20.8, 250.0),  -- Chumash
+        vec4(590.6, 2744.2, 42.0, 0.0),      -- Harmony
+        vec4(2549.4, 2604.6, 37.9, 290.0),   -- Route 68 diner
+        vec4(66.2, 3705.4, 39.7, 330.0),     -- Stab City
+        vec4(2340.4, 3130.2, 48.2, 80.0),    -- Sandy scrapyard
+        vec4(1388.6, 3606.4, 34.9, 200.0),   -- Sandy Shores trailers
+        vec4(1734.2, 3290.6, 41.1, 190.0),   -- Sandy airfield
+        vec4(1300.4, 4318.2, 38.2, 160.0),   -- Alamo Sea shore
+        vec4(2416.6, 4993.2, 46.2, 45.0),    -- Grapeseed farm
+        vec4(2950.4, 2790.2, 41.0, 300.0),   -- Davis Quartz quarry
+        vec4(3434.2, 3762.6, 30.5, 80.0),    -- road to Humane Labs
+        vec4(-570.4, 5345.6, 70.2, 70.0),    -- Paleto sawmill
+        vec4(-447.2, 5980.4, 31.3, 135.0),   -- Paleto forest
+        vec4(-740.6, 5594.2, 41.6, 90.0),    -- Chiliad cable car base
+        vec4(1470.6, -1910.4, 71.0, 20.0),   -- Murrieta oil fields
+    },
+}
+
+-- ── Informant (sells a rough map area of the dealer) ──
+Config.Informant = {
+    ped = `a_m_o_tramp_01`,
+    coords = vec4(-225.4, -1696.2, 33.9, 230.0), -- under the freeway, Davis
+    price = 250,
+    radius = 400.0,          -- circle radius on the map (diameter 800 m)
+    seconds = 300,           -- the circle stays 5 minutes
+    staleChance = 15,        -- % chance the tip is old (the previous spot)
+}
+
 Config.Editable = {
     { path = 'GrowthMinutes',             label = 'Growth time (minutes)',          min = 0.5, max = 240 },
     { path = 'MaxPlantsPerPlayer',        label = 'Max plants per player',          min = 1,   max = 100 },
@@ -263,6 +318,10 @@ Config.Editable = {
     { path = 'Light.dayEnd',              label = 'Sunset (game hour)',             min = 0,   max = 23 },
     { path = 'Genetics.breedChance',      label = 'Chance to get seeds (%)',        min = 0,   max = 100 },
     { path = 'Genetics.badBase',          label = 'Bad seed chance base (%)',       min = 0,   max = 100 },
+    { path = 'Informant.price',           label = 'Informant tip price ($)',        min = 0,   max = 100000 },
+    { path = 'Informant.staleChance',     label = 'Informant old tip chance (%)',   min = 0,   max = 100 },
+    { path = 'BlackMarket.rotateHours',   label = 'Black market moves every (hours)', min = 1, max = 168 },
+    { path = 'BlackMarket.repDiscount',   label = 'Black market rep discount (%)',  min = 0,   max = 90 },
 }
 Config.EditableStrainFields = {
     { key = 'seedPrice',  label = 'Seed price',            min = 0,    max = 100000 },
