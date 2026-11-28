@@ -16,10 +16,10 @@ local openMain
 
 local function openTest(section, t)
     local done = isDone(t.id)
-    lib.registerContext({
-        id = 'mars_testlist_test', title = t.title, menu = 'mars_testlist_section',
-        options = {
-            { title = 'How to test', description = t.how, icon = 'fa-solid fa-circle-info', readOnly = true },
+    local opts = {
+            { title = t.fa and 'چه کنید' or 'How to test', description = t.how, icon = 'fa-solid fa-circle-info', readOnly = true },
+            t.ok and { title = '✅ درست یعنی', description = t.ok, icon = 'fa-solid fa-circle-check', iconColor = '#22c55e', readOnly = true } or nil,
+            t.bad and { title = '❌ خراب یعنی', description = t.bad, icon = 'fa-solid fa-circle-xmark', iconColor = '#ef4444', readOnly = true } or nil,
             { title = done and 'Mark as NOT done' or 'Mark as done ✓', icon = done and 'fa-solid fa-rotate-left' or 'fa-solid fa-check',
               iconColor = done and '#eab308' or '#22c55e',
               onSelect = function() setDone(t.id, not done); openSection(section) end },
@@ -31,8 +31,10 @@ local function openTest(section, t)
                   lib.notify({ title = 'Test list', description = ('"%s" marked as failed. Send a screenshot and the server log.'):format(t.title), type = 'error', duration = 7000 })
                   openSection(section)
               end },
-        },
-    })
+    }
+    local options = {}
+    for i = 1, 5 do if opts[i] then options[#options + 1] = opts[i] end end
+    lib.registerContext({ id = 'mars_testlist_test', title = t.title, menu = 'mars_testlist_section', options = options })
     lib.showContext('mars_testlist_test')
 end
 
