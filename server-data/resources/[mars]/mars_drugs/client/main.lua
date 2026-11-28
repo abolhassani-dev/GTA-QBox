@@ -277,6 +277,14 @@ local function loadPlants()
     loadLamps()
 end
 
+-- an item used from the inventory: wait until the inventory screen has really closed,
+-- otherwise its closing takes the mouse away from our dialog (dialog stuck on screen)
+local function waitInventoryClosed()
+    local t = GetGameTimer()
+    while LocalPlayer.state.invOpen and GetGameTimer() - t < 3000 do Wait(50) end
+    Wait(250)
+end
+
 -- ─────────────────────────────────────────────────────────────
 -- grow lamps
 -- ─────────────────────────────────────────────────────────────
@@ -366,6 +374,7 @@ CreateThread(function()
 end)
 
 RegisterNetEvent('mars_drugs:client:placeLamp', function()
+    waitInventoryClosed()
     local ped = cache.ped
     if IsPedInAnyVehicle(ped, false) then return notify(false, 'You cannot do that inside a vehicle.') end
     local spot = GetOffsetFromEntityInWorldCoords(ped, 0.0, 1.0, 0.0)
@@ -379,6 +388,7 @@ end)
 -- ─────────────────────────────────────────────────────────────
 
 RegisterNetEvent('mars_drugs:client:startPlanting', function(strain, slot)
+    waitInventoryClosed()
     local ped = cache.ped
     if IsPedInAnyVehicle(ped, false) then return notify(false, 'You cannot plant inside a vehicle.') end
     if GetInteriorFromEntity(ped) ~= 0 then return notify(false, 'You can only plant outdoors.') end
