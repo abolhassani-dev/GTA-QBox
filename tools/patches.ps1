@@ -164,3 +164,11 @@ Edit-File (Join-Path $Res '[qbx]\qbx_core\shared\vehicles.lua') {
     $t = $t.Replace('}) do marsVehicles[model] = nil end', "}) do marsRemove[model] = true end`r`nfor key, v in pairs(marsVehicles) do`r`n    if marsRemove[key] or (type(v) == 'table' and marsRemove[tostring(v.model)]) then marsVehicles[key] = nil end`r`nend")
     return $t
 }
+
+# 15. qbx_core: do not warn about vehicles that simply do not exist in our game build
+#     (safety net for list entries patch 13 cannot match in some Qbox versions)
+Edit-File (Join-Path $Res '[qbx]\qbx_core\client\main.lua') {
+    param($t)
+    if ($t -match 'mars: skip missing models') { return $t }
+    return $t.Replace("            else`r`n                lib.print.warn(('Could not find gameName", "            elseif IsModelInCdimage(joaat(v.model)) then -- mars: skip missing models`r`n                lib.print.warn(('Could not find gameName").Replace("            else`n                lib.print.warn(('Could not find gameName", "            elseif IsModelInCdimage(joaat(v.model)) then -- mars: skip missing models`n                lib.print.warn(('Could not find gameName")
+}
