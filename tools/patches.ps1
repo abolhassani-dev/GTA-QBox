@@ -172,3 +172,10 @@ Edit-File (Join-Path $Res '[qbx]\qbx_core\client\main.lua') {
     if ($t -match 'mars: skip missing models') { return $t }
     return $t.Replace("            else`r`n                lib.print.warn(('Could not find gameName", "            elseif IsModelInCdimage(joaat(v.model)) then -- mars: skip missing models`r`n                lib.print.warn(('Could not find gameName").Replace("            else`n                lib.print.warn(('Could not find gameName", "            elseif IsModelInCdimage(joaat(v.model)) then -- mars: skip missing models`n                lib.print.warn(('Could not find gameName")
 }
+
+# 16. qbx_radio: police radio channels 1-10 also for the other police departments (bcso, sasp)
+Edit-File (Join-Path $Res '[qbx]\qbx_radio\config\shared.lua') {
+    param($t)
+    if ($t -match 'bcso') { return $t }
+    return ([regex]::Replace($t, '(?m)^(\s*)police = true,', '$1police = true,$1bcso = true,$1sasp = true,'.Replace('$1bcso', "`r`n`$1bcso").Replace('$1sasp', "`r`n`$1sasp")))
+}

@@ -211,28 +211,11 @@ return {
         allowArmed = true,
         consume = 0,
         client = {
-            event = 'mm_radio:client:use'
+            event = 'qbx_radio:client:use' -- mars: opens qbx_radio
         }
     },
 
-    ['jammer'] = {
-        label = 'Radio Jammer',
-        weight = 10000,
-        allowArmed = true,
-        client = {
-            event = 'mm_radio:client:usejammer'
-        }
-    },
 
-    ['radiocell'] = {
-        label = 'AAA Cells',
-        weight = 1000,
-        stack = true,
-        allowArmed = true,
-        client = {
-            event = 'mm_radio:client:recharge'
-        }
-    },
 
     ['advancedlockpick'] = {
         label = 'Advanced Lockpick',
