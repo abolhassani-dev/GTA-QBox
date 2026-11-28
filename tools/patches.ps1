@@ -202,3 +202,11 @@ Edit-File (Join-Path $Res '[voice]\pma-voice\client\module\radio.lua') {
     $t = $t.Replace("RegisterCommand('-mars_radiotalk', function() ExecuteCommand('-radiotalk') end, false)", "RegisterCommand('-mars_radiotalk', function() ExecuteCommand('-radiotalk'); MarsRadioKey = false end, false)")
     return $t
 }
+
+# 19. pma-voice: on VMP the game name is not 'fivem', so the "Cycle Proximity" key (whisper /
+#     normal / shout) was never registered. Register it on VMP too.
+Edit-File (Join-Path $Res '[voice]\pma-voice\client\commands.lua') {
+    param($t)
+    if ($t -match 'mars: proximity key on VMP') { return $t }
+    return ([regex]::Replace($t, "if gameVersion == 'fivem' then(\r?\n\s*RegisterKeyMapping\('cycleproximity')", "if gameVersion ~= 'redm' then -- mars: proximity key on VMP`$1", 1))
+}
