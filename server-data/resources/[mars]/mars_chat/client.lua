@@ -110,3 +110,4 @@ AddEventHandler('onResourceStop', function(name)
 end)
 
 print(('^2[mars_chat] client version %s loaded^0'):format(GetResourceMetadata(GetCurrentResourceName(), 'version', 0)))
+print(('^2[mars] game build on this PC: %s (server wants %s)^0'):format(tostring(GetGameBuildNumber and GetGameBuildNumber() or '?'), GetConvar('sv_enforceGameBuild', '?')))
