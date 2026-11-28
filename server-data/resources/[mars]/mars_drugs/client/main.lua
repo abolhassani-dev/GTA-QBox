@@ -88,6 +88,9 @@ end
 -- plant status menu
 -- ─────────────────────────────────────────────────────────────
 
+local lightNames = { sun = 'sun', cloudy = 'cloudy', rain = 'rain', snow = 'snow', night = 'night - no growth', lamp = 'grow lamp' }
+local function lightText(source) return lightNames[source or 'sun'] or 'sun' end
+
 local function showStatus(id)
     local p = plants[id]
     if not p then return end
@@ -99,10 +102,13 @@ local function showStatus(id)
         id = 'mars_drugs_plant',
         title = ('%s  •  %s'):format(strainLabel(p.strain), s.type or ''),
         options = {
-            { title = p.dead and 'Status: dead ☠️' or ('Growth: %d%%'):format(math.floor(p.growth)), progress = p.growth, colorScheme = 'green', readOnly = true },
+            { title = p.failed and 'Status: the seed did not sprout' or p.dead and 'Status: dead ☠️' or ('Growth: %d%%'):format(math.floor(p.growth)), progress = p.growth, colorScheme = 'green', readOnly = true },
             { title = ('Water: %d%%'):format(math.floor(p.water)), progress = p.water, colorScheme = 'blue', readOnly = true },
             { title = ('Fertilizer: %d%%'):format(math.floor(p.food)), progress = p.food, colorScheme = 'yellow', readOnly = true },
             { title = ('Health: %d%%'):format(math.floor(p.health)), progress = p.health, colorScheme = p.health > 50 and 'green' or 'red', readOnly = true },
+            { title = ('Light: %d%% (%s)'):format(p.light or 100, lightText(p.lightSource)), progress = p.light or 100, colorScheme = 'orange',
+              description = 'Plants only grow with light. At night use a Grow Lamp.', readOnly = true },
+            { title = ('Pot: %s'):format(Config.Pots[p.pot or ''] and Config.Pots[p.pot].label or 'Plastic Pot'), readOnly = true },
             { title = ('Current quality: %s'):format(q.label), description = 'Better care means higher quality.', readOnly = true },
             { title = ('Type: %s'):format(cat and cat.label or '?'),
               description = ('Growth speed x%.2f  •  Harvest x%.2f  •  Water need x%.2f'):format(s.growthMult or 1, s.yieldMult or 1, s.thirst or 1),
@@ -151,7 +157,14 @@ local function plantTargetOptions(id)
         { name = 'mars_plant_harvest', icon = 'fa-solid fa-hand-scissors', label = 'Harvest',
           canInteract = function() local p = plants[id] return p and not p.dead and p.growth >= 100 end,
           onSelect = function() doHarvest(id) end },
-        { name = 'mars_plant_destroy', icon = 'fa-solid fa-fire', label = 'Destroy', onSelect = function() doDestroy(id) end },
+        { name = 'mars_plant_destroy', icon = 'fa-solid fa-fire', label = 'Destroy',
+          canInteract = function() local p = plants[id] return p and not p.failed end, onSelect = function() doDestroy(id) end },
+        { name = 'mars_plant_remove', icon = 'fa-solid fa-trash', label = 'Remove dead sprout (get pot back)',
+          canInteract = function() local p = plants[id] return p and p.failed end,
+          onSelect = function()
+              if not progress('Removing...', 3000, gardenAnim) then return end
+              notify(lib.callback.await('mars_drugs:server:destroy', false, id))
+          end },
     }
 end
 
@@ -219,11 +232,15 @@ CreateThread(function()
                 any = true
                 local c = GetEntityCoords(obj.entity)
                 local status
-                if p.dead then status = '~r~Dead'
+                if p.failed then status = '~r~Did not sprout'
+                elseif p.dead then status = '~r~Dead'
                 elseif p.growth >= 100 then status = '~g~Ready to harvest'
                 else
                     local g = math.min(99.9, p.growth + (p.rate or 0) * (GetGameTimer() - (p.syncedAt or 0)))
-                    status = ('Growth ~g~%.1f%%~s~  |  Water ~b~%d%%~s~  |  Food ~y~%d%%'):format(g, math.floor(p.water), math.floor(p.food))
+                    if (p.light or 100) <= 0 then g = p.growth end
+                    local lightCol = (p.light or 100) >= 70 and '~y~' or ((p.light or 100) > 0 and '~o~' or '~r~')
+                    status = ('Growth ~g~%.1f%%~s~  |  Water ~b~%d%%~s~  |  Food ~y~%d%%~s~~n~Light %s%d%%~s~ (%s)'):format(
+                        g, math.floor(p.water), math.floor(p.food), lightCol, p.light or 100, lightText(p.lightSource))
                 end
                 draw3d(c.x, c.y, c.z + 1.2, ('%s~n~%s'):format(strainLabel(p.strain), status))
             end
@@ -252,10 +269,110 @@ RegisterNetEvent('mars_drugs:client:plantRemoved', function(id)
     deleteObject(id)
 end)
 
+local loadLamps -- defined in the grow lamps section
+
 local function loadPlants()
     loadSettings()
     for _, p in ipairs(lib.callback.await('mars_drugs:server:getPlants', false) or {}) do setPlant(p) end
+    loadLamps()
 end
+
+-- ─────────────────────────────────────────────────────────────
+-- grow lamps
+-- ─────────────────────────────────────────────────────────────
+
+local lamps = {}        -- [id] = { id, coords, heading }
+local lampObjects = {}  -- [id] = entity
+
+local function deleteLamp(id)
+    local e = lampObjects[id]
+    if e then
+        exports.ox_target:removeLocalEntity(e)
+        if DoesEntityExist(e) then DeleteEntity(e) end
+        lampObjects[id] = nil
+    end
+end
+
+local function spawnLamp(l)
+    local model = Config.LampProp
+    if not loadModel(model) then
+        model = Config.LampPropFallback
+        if not loadModel(model) then return end
+    end
+    local z = groundZ(l.coords.x, l.coords.y, l.coords.z)
+    local e = CreateObject(model, l.coords.x, l.coords.y, z, false, false, false)
+    SetEntityHeading(e, l.heading or 0.0)
+    PlaceObjectOnGroundProperly(e)
+    FreezeEntityPosition(e, true)
+    SetModelAsNoLongerNeeded(model)
+    exports.ox_target:addLocalEntity(e, {
+        { name = 'mars_lamp_take', icon = 'fa-solid fa-lightbulb', label = 'Take grow lamp',
+          onSelect = function()
+              if not progress('Taking the lamp...', 2500, gardenAnim) then return end
+              notify(lib.callback.await('mars_drugs:server:takeLamp', false, l.id))
+          end },
+    })
+    lampObjects[l.id] = e
+end
+
+RegisterNetEvent('mars_drugs:client:lampAdded', function(l)
+    l.coords = vec3(l.coords.x, l.coords.y, l.coords.z)
+    lamps[l.id] = l
+end)
+RegisterNetEvent('mars_drugs:client:lampRemoved', function(id)
+    lamps[id] = nil
+    deleteLamp(id)
+end)
+
+loadLamps = function()
+    for _, l in ipairs(lib.callback.await('mars_drugs:server:getLamps', false) or {}) do
+        l.coords = vec3(l.coords.x, l.coords.y, l.coords.z)
+        lamps[l.id] = l
+    end
+end
+
+-- spawn nearby lamps; at night they shine (visible from far away)
+CreateThread(function()
+    while true do
+        local pos = GetEntityCoords(cache.ped)
+        for id, l in pairs(lamps) do
+            local d = #(pos - l.coords)
+            if d < Config.SpawnDistance then
+                if not lampObjects[id] then spawnLamp(l) end
+            elseif lampObjects[id] then
+                deleteLamp(id)
+            end
+        end
+        Wait(1000)
+    end
+end)
+
+CreateThread(function()
+    while true do
+        local hour = GetClockHours()
+        local night = not (hour >= Config.Light.dayStart and hour < Config.Light.dayEnd)
+        local any = false
+        if night then
+            local pos = GetEntityCoords(cache.ped)
+            for _, l in pairs(lamps) do
+                if #(pos - l.coords) < 250.0 then
+                    any = true
+                    DrawLightWithRange(l.coords.x, l.coords.y, l.coords.z + 1.6, 255, 240, 200, 9.0, 4.0)
+                end
+            end
+        end
+        Wait(any and 0 or 1000)
+    end
+end)
+
+RegisterNetEvent('mars_drugs:client:placeLamp', function()
+    local ped = cache.ped
+    if IsPedInAnyVehicle(ped, false) then return notify(false, 'You cannot do that inside a vehicle.') end
+    local spot = GetOffsetFromEntityInWorldCoords(ped, 0.0, 1.0, 0.0)
+    local z = groundZ(spot.x, spot.y, spot.z)
+    if not progress('Setting up the grow lamp...', 3000, gardenAnim) then return end
+    notify(lib.callback.await('mars_drugs:server:placeLamp', false, vec3(spot.x, spot.y, z), GetEntityHeading(ped)))
+end)
 
 -- ─────────────────────────────────────────────────────────────
 -- planting
@@ -266,10 +383,34 @@ RegisterNetEvent('mars_drugs:client:startPlanting', function(strain, slot)
     if IsPedInAnyVehicle(ped, false) then return notify(false, 'You cannot plant inside a vehicle.') end
     if GetInteriorFromEntity(ped) ~= 0 then return notify(false, 'You can only plant outdoors.') end
 
+    -- a seed needs an empty grow pot (black market)
+    local owned = {}
+    for _, name in ipairs(Config.PotOrder) do
+        local n = exports.ox_inventory:Search('count', name)
+        if n > 0 then owned[#owned + 1] = { name = name, count = n } end
+    end
+    if #owned == 0 then
+        return notify(false, 'You need an empty grow pot to plant this seed. Ask around for the black market.')
+    end
+    local potName = owned[1].name
+    if #owned > 1 then
+        local options = {}
+        for _, o in ipairs(owned) do
+            local pot = Config.Pots[o.name]
+            local perks = {}
+            if pot.waterMult < 1 then perks[#perks + 1] = 'water lasts longer' end
+            if pot.yieldMult > 1 then perks[#perks + 1] = ('+%d%% harvest'):format(math.floor((pot.yieldMult - 1) * 100 + 0.5)) end
+            options[#options + 1] = { value = o.name, label = ('%s (x%d)%s'):format(pot.label, o.count, #perks > 0 and (' – ' .. table.concat(perks, ', ')) or '') }
+        end
+        local input = lib.inputDialog('Choose a pot', { { type = 'select', label = 'Pot', options = options, default = owned[#owned].name, required = true } })
+        if not input then return end
+        potName = input[1]
+    end
+
     local spot = GetOffsetFromEntityInWorldCoords(ped, 0.0, 0.8, 0.0)
     local z = groundZ(spot.x, spot.y, spot.z)
     if not progress(('Planting %s...'):format(strainLabel(strain)), Config.PlantAnimMs, gardenAnim) then return end
-    notify(lib.callback.await('mars_drugs:server:plant', false, strain, slot, vec3(spot.x, spot.y, z)))
+    notify(lib.callback.await('mars_drugs:server:plant', false, strain, slot, vec3(spot.x, spot.y, z), potName))
 end)
 
 -- ─────────────────────────────────────────────────────────────
@@ -568,6 +709,7 @@ end)
 
 AddEventHandler('onResourceStop', function(name)
     if name ~= GetCurrentResourceName() then return end
+    for id in pairs(lampObjects) do deleteLamp(id) end
     for id in pairs(plantObjects) do deleteObject(id) end
     despawnLab()
     if shopPed then DeleteEntity(shopPed) end

@@ -41,6 +41,23 @@ if ([IO.File]::Exists($itemsSrc) -and [IO.Directory]::Exists([IO.Path]::GetDirec
     [IO.File]::Copy($itemsSrc, $itemsDst, $true)
 }
 
+# --- Mars item images -> ox_inventory (mars_* always, others only if missing) ---
+$imgSrc = Join-Path $PSScriptRoot 'item-images'
+$imgDst = Join-Path $Data 'resources\[ox]\ox_inventory\web\images'
+$imagesChanged = $false
+if ([IO.Directory]::Exists($imgSrc) -and [IO.Directory]::Exists($imgDst)) {
+    foreach ($f in [IO.Directory]::GetFiles($imgSrc, '*.png')) {
+        $name = [IO.Path]::GetFileName($f)
+        $dst = Join-Path $imgDst $name
+        $exists = [IO.File]::Exists($dst)
+        if ($name -like 'mars_*') {
+            if (-not $exists -or ([IO.File]::ReadAllBytes($f).Length -ne ([IO.FileInfo]$dst).Length)) { [IO.File]::Copy($f, $dst, $true); $imagesChanged = $true }
+        } elseif (-not $exists) {
+            [IO.File]::Copy($f, $dst, $false); $imagesChanged = $true
+        }
+    }
+}
+
 # --- make sure MariaDB is running (it may live on D: without a Windows service) ---
 function Test-Port($port) {
     try { $c = New-Object Net.Sockets.TcpClient; $c.Connect('127.0.0.1', $port); $c.Close(); return $true } catch { return $false }

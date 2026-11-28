@@ -210,6 +210,43 @@ Config.SpawnDistance = 60.0
 -- In-game editable settings (/drugadmin). Each entry: path in Config,
 -- label, min, max. Strain and effect fields are added automatically.
 -- ─────────────────────────────────────────────────────────────
+-- ── Grow pots (single use, from the black market) ──
+-- waterMult: <1 = water lasts longer      yieldMult: >1 = bigger harvest
+Config.Pots = {
+    mars_pot_plastic = { label = 'Plastic Pot', waterMult = 1.0, yieldMult = 1.0,  price = 80 },
+    mars_pot_fabric  = { label = 'Fabric Pot',  waterMult = 0.7, yieldMult = 1.0,  price = 200 },
+    mars_pot_smart   = { label = 'Smart Pot',   waterMult = 0.7, yieldMult = 1.15, price = 450 },
+}
+Config.PotOrder = { 'mars_pot_plastic', 'mars_pot_fabric', 'mars_pot_smart' }
+
+-- ── Seed genetics (hidden 0-100) ──
+Config.Genetics = {
+    shop   = { min = 30, max = 70 },   -- Garden Supplies seeds
+    black  = { min = 50, max = 85 },   -- black market seeds
+    default = 60,                      -- old seeds / plants without genetics
+    -- chance (%) that a seed does not sprout = badBase - genetics x badPerPoint (min badMin)
+    badBase = 25, badPerPoint = 0.2, badMin = 2,
+    badCheckGrowth = 10,               -- a bad seed fails at this growth %
+    lowCap = 40, lowCapScore = 89,     -- genetics below lowCap: quality never above "High"
+    yieldBonus = 0.20,                 -- genetics 100 = +20% harvest
+    breedChance = 30,                  -- % chance to get seeds when harvesting High/Exotic
+    breedMin = 1, breedMax = 2,
+    breedSpread = 10,                  -- child genetics = parent +- this
+    mutationChance = 5, mutationBonus = 15,
+}
+
+-- ── Light ──
+Config.Light = {
+    dayStart = 6, dayEnd = 20,         -- in-game hours with sunlight
+    sunny = 100, cloudy = 70, rain = 60, snow = 50, night = 0,
+    lamp = 80,                         -- light at night next to a grow lamp
+    lampRadius = 3.0, lampMaxPlants = 4,
+    nightWaterMult = 0.5,              -- plants use less water at night
+    rainWaterPerMinute = 20,           -- rain fills the water
+}
+Config.LampProp = `prop_worklight_03b`
+Config.LampPropFallback = `prop_worklight_04a`
+
 Config.Editable = {
     { path = 'GrowthMinutes',             label = 'Growth time (minutes)',          min = 0.5, max = 240 },
     { path = 'MaxPlantsPerPlayer',        label = 'Max plants per player',          min = 1,   max = 100 },
@@ -221,6 +258,11 @@ Config.Editable = {
     { path = 'Selling.policeAlertChance', label = 'Police alert chance (%)',        min = 0,   max = 100 },
     { path = 'Selling.maxPerDeal',        label = 'Max items per deal',             min = 1,   max = 20 },
     { path = 'Overdose.threshold',        label = 'Overdose after this many doses', min = 1,   max = 20 },
+    { path = 'Light.lamp',                label = 'Grow lamp light at night (%)',   min = 0,   max = 100 },
+    { path = 'Light.dayStart',            label = 'Sunrise (game hour)',            min = 0,   max = 23 },
+    { path = 'Light.dayEnd',              label = 'Sunset (game hour)',             min = 0,   max = 23 },
+    { path = 'Genetics.breedChance',      label = 'Chance to get seeds (%)',        min = 0,   max = 100 },
+    { path = 'Genetics.badBase',          label = 'Bad seed chance base (%)',       min = 0,   max = 100 },
 }
 Config.EditableStrainFields = {
     { key = 'seedPrice',  label = 'Seed price',            min = 0,    max = 100000 },
@@ -257,13 +299,28 @@ function Config.CategoryOf(strain)
     return s and Config.Categories[s.category], s and s.category
 end
 
-function Config.SeedMeta(strain)
+local seedOrigins = { shop = 'Garden Supplies', black = 'Black market', bred = 'Bred from your own plant' }
+
+-- genetics is stored in the item but never shown to the player
+function Config.SeedMeta(strain, genetics, origin)
     local s = Config.Strains[strain]
+    local g = genetics
+    if not g then
+        local range = Config.Genetics[origin or 'shop'] or Config.Genetics.shop
+        g = math.random(range.min, range.max)
+    end
     return {
         strain = strain,
+        genetics = math.floor(g),
+        origin = origin or 'shop',
         label = ('%s Seed'):format(s.label),
-        description = ('%s • %s'):format(Config.Categories[s.category].label, s.type),
+        description = ('%s • %s • %s'):format(Config.Categories[s.category].label, s.type, seedOrigins[origin or 'shop'] or ''),
     }
+end
+
+function Config.BadSeedChance(genetics)
+    local G = Config.Genetics
+    return math.max(G.badMin, G.badBase - genetics * G.badPerPoint)
 end
 
 function Config.ProductMeta(strain, quality)

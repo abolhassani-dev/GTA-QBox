@@ -631,78 +631,83 @@ return {
         label = 'Cannabis Seed',
         weight = 5,
         description = 'Use it to plant (outdoors only).',
-        client = { image = 'weed_og-kush_seed.png' },
+        client = { image = 'mars_seed.png' },
     },
 
     ['mars_weed_wet'] = {
         label = 'Wet Bud',
         weight = 40,
         description = 'Dry it on a drying rack.',
-        client = { image = 'weed_white-widow.png' },
+        client = { image = 'mars_weed_wet.png' },
     },
 
     ['mars_weed_dry'] = {
         label = 'Dry Bud',
         weight = 25,
         description = 'Pack it at the table with empty bags.',
-        client = { image = 'weed_skunk.png' },
+        client = { image = 'mars_weed_dry.png' },
     },
 
     ['mars_weed_bag'] = {
         label = 'Bag of Weed',
         weight = 30,
         description = 'Ready to sell.',
-        client = { image = 'weed_og-kush.png' },
+        client = { image = 'mars_weed_bag.png' },
     },
     ['mars_seed'] = {
         label = 'Seed',
         weight = 5,
         description = 'Use it to plant (outdoors only).',
-        client = { image = 'weed_og-kush_seed.png' },
+        client = { image = 'mars_seed.png' },
     },
 
     ['mars_joint'] = {
         label = 'Joint',
         weight = 5,
         description = 'Use it to smoke.',
-        client = { image = 'joint.png' },
+        client = { image = 'mars_joint.png' },
     },
 
     ['mars_shroom_fresh'] = {
         label = 'Fresh Mushrooms',
         weight = 30,
         description = 'Dry them on a drying rack.',
+        client = { image = 'mars_shroom_fresh.png' },
     },
 
     ['mars_shroom_dry'] = {
         label = 'Dried Mushrooms',
         weight = 15,
         description = 'Pack them at the table with empty bags.',
+        client = { image = 'mars_shroom_dry.png' },
     },
 
     ['mars_shroom_bag'] = {
         label = 'Bag of Mushrooms',
         weight = 25,
         description = 'Use it to eat, or sell it.',
+        client = { image = 'mars_shroom_bag.png' },
     },
 
     ['mars_coca_leaf'] = {
         label = 'Coca Leaf',
         weight = 20,
         description = 'Process it at the table with chemicals and bags.',
+        client = { image = 'mars_coca_leaf.png' },
     },
 
     ['mars_cocaine_bag'] = {
         label = 'Bag of Cocaine',
         weight = 15,
         description = 'Use it, or sell it.',
-        client = { image = 'cokebaggy.png' },
+        client = { image = 'mars_cocaine_bag.png' },
     },
 
     ['mars_chemicals'] = {
         label = 'Chemicals',
         weight = 500,
         description = 'Needed to turn coca leaves into cocaine.',
+        client = { image = 'mars_chemicals.png' },
     },
     -- ── Pawn shop goods (mars_pawnshop) ──
     ['laptop']       = { label = 'Laptop',        weight = 2000, description = 'Worth something at the pawn shop.' },
@@ -711,4 +716,10 @@ return {
     ['samsungphone'] = { label = 'Samsung Phone', weight = 200,  description = 'Worth something at the pawn shop.' },
     ['microwave']    = { label = 'Microwave',     weight = 8000, description = 'Heavy, but the pawn shop buys it.' },
     ['painting']     = { label = 'Painting',      weight = 3000, description = 'Could be valuable.' },
+
+    -- grow pots (single use) and grow lamp – mars_drugs
+    ['mars_pot_plastic'] = { label = 'Plastic Pot', weight = 400, stack = true, description = 'Empty grow pot. Needed to plant a seed. Single use.', client = { image = 'mars_pot_plastic.png' } },
+    ['mars_pot_fabric']  = { label = 'Fabric Pot',  weight = 300, stack = true, description = 'Empty grow pot. Water lasts longer. Single use.', client = { image = 'mars_pot_fabric.png' } },
+    ['mars_pot_smart']   = { label = 'Smart Pot',   weight = 600, stack = true, description = 'Empty grow pot. Water lasts longer and +15% harvest. Single use.', client = { image = 'mars_pot_smart.png' } },
+    ['mars_grow_lamp']   = { label = 'Grow Lamp',   weight = 3000, stack = true, description = 'Place it next to your plants so they grow at night (up to 4 plants).', client = { image = 'mars_grow_lamp.png' } },
 }

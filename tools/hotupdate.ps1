@@ -62,6 +62,24 @@ if ([IO.File]::Exists($itemsSrc) -and [IO.File]::Exists($itemsDst)) {
     }
 }
 
+# --- Mars item images -> ox_inventory (mars_* always, others only if missing) ---
+$imgSrc = Join-Path $PSScriptRoot 'item-images'
+$imgDst = Join-Path (Join-Path $Root 'server-data') 'resources\[ox]\ox_inventory\web\images'
+$imagesChanged = $false
+if ([IO.Directory]::Exists($imgSrc) -and [IO.Directory]::Exists($imgDst)) {
+    foreach ($f in [IO.Directory]::GetFiles($imgSrc, '*.png')) {
+        $name = [IO.Path]::GetFileName($f)
+        $dst = Join-Path $imgDst $name
+        $exists = [IO.File]::Exists($dst)
+        if ($name -like 'mars_*') {
+            if (-not $exists -or ([IO.File]::ReadAllBytes($f).Length -ne ([IO.FileInfo]$dst).Length)) { [IO.File]::Copy($f, $dst, $true); $imagesChanged = $true }
+        } elseif (-not $exists) {
+            [IO.File]::Copy($f, $dst, $false); $imagesChanged = $true
+        }
+    }
+}
+if ($imagesChanged) { $full.Add('item pictures (new or changed)') }
+
 foreach ($r in @($restart)) {
     if ($CoreOnly -contains $r) { [void]$restart.Remove($r); $full.Add("core script $r") }
 }

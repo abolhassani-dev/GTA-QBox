@@ -1,4 +1,5 @@
 local plants = {}          -- [id] = plant
+local lamps = {}           -- [id] = { id, owner, coords }
 local sellCooldown = {}
 
 -- ─────────────────────────────────────────────────────────────
@@ -35,7 +36,8 @@ local function publicPlant(p)
     return {
         id = p.id, owner = p.owner, strain = p.strain, coords = p.coords,
         growth = p.growth, water = p.water, food = p.food, health = p.health,
-        score = p.score, dead = p.dead,
+        score = p.score, dead = p.dead, failed = p.failed, pot = p.pot,
+        light = p.light or 100, lightSource = p.lightSource or 'sun',
     }
 end
 
@@ -48,8 +50,8 @@ local function removePlant(id)
 end
 
 local function savePlant(p)
-    MySQL.update('UPDATE mars_drug_plants SET growth = ?, water = ?, food = ?, health = ?, score = ?, ticks = ?, dead = ? WHERE id = ?',
-        { p.growth, p.water, p.food, p.health, p.score, p.ticks, p.dead and 1 or 0, p.id })
+    MySQL.update('UPDATE mars_drug_plants SET growth = ?, water = ?, food = ?, health = ?, score = ?, ticks = ?, dead = ?, failed = ? WHERE id = ?',
+        { p.growth, p.water, p.food, p.health, p.score, p.ticks, p.dead and 1 or 0, p.failed and 1 or 0, p.id })
 end
 
 -- ─────────────────────────────────────────────────────────────
@@ -113,6 +115,25 @@ MySQL.ready(function()
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ]])
 
+    -- v3 columns: pot, genetics, bad seed, failed sprout
+    for _, col in ipairs({
+        "ADD COLUMN IF NOT EXISTS `pot` VARCHAR(40) NULL",
+        "ADD COLUMN IF NOT EXISTS `genetics` INT NOT NULL DEFAULT 60",
+        "ADD COLUMN IF NOT EXISTS `bad` TINYINT(1) NOT NULL DEFAULT 0",
+        "ADD COLUMN IF NOT EXISTS `failed` TINYINT(1) NOT NULL DEFAULT 0",
+    }) do MySQL.query.await('ALTER TABLE `mars_drug_plants` ' .. col) end
+    MySQL.query.await([[
+        CREATE TABLE IF NOT EXISTS `mars_drug_lamps` (
+            `id` INT NOT NULL AUTO_INCREMENT,
+            `owner` VARCHAR(50) NOT NULL,
+            `x` FLOAT NOT NULL, `y` FLOAT NOT NULL, `z` FLOAT NOT NULL, `h` FLOAT NOT NULL DEFAULT 0,
+            PRIMARY KEY (`id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ]])
+    for _, r in ipairs(MySQL.query.await('SELECT * FROM mars_drug_lamps') or {}) do
+        lamps[r.id] = { id = r.id, owner = r.owner, coords = vec3(r.x, r.y, r.z), heading = r.h }
+    end
+
     local settingCount = 0
     for _, r in ipairs(MySQL.query.await('SELECT * FROM mars_drugs_settings') or {}) do
         local value = json.decode(r.value)
@@ -126,6 +147,8 @@ MySQL.ready(function()
                 id = r.id, owner = r.owner, strain = r.strain, coords = vec3(r.x, r.y, r.z),
                 growth = r.growth, water = r.water, food = r.food, health = r.health,
                 score = r.score, ticks = r.ticks, dead = r.dead == 1 or r.dead == true,
+                pot = r.pot, genetics = r.genetics or Config.Genetics.default,
+                bad = r.bad == 1 or r.bad == true, failed = r.failed == 1 or r.failed == true,
             }
         end
     end
@@ -136,16 +159,66 @@ end)
 -- growth loop
 -- ─────────────────────────────────────────────────────────────
 
+-- light from the in-game time and weather (Renewed-Weathersync GlobalStates)
+local function sunlight()
+    local L = Config.Light
+    local t = GlobalState.currentTime
+    local hour = t and t.hour or tonumber(os.date('%H'))
+    local day = L.dayStart <= L.dayEnd and (hour >= L.dayStart and hour < L.dayEnd)
+        or (hour >= L.dayStart or hour < L.dayEnd)
+    local w = GlobalState.weather
+    local weather = (type(w) == 'table' and w.weather or 'CLEAR'):upper()
+    local raining = weather == 'RAIN' or weather == 'THUNDER' or weather == 'CLEARING'
+    if not day then return L.night, 'night', raining end
+    if raining then return L.rain, 'rain', true end
+    if weather:find('SNOW') or weather == 'BLIZZARD' or weather == 'XMAS' then return L.snow, 'snow', false end
+    if weather == 'CLOUDS' or weather == 'OVERCAST' or weather == 'FOGGY' or weather == 'SMOG' then return L.cloudy, 'cloudy', false end
+    return L.sunny, 'sun', false
+end
+
+-- which plants get lamp light (each lamp lights its nearest N plants)
+local function lampLitPlants()
+    local lit = {}
+    local L = Config.Light
+    for _, lamp in pairs(lamps) do
+        local near = {}
+        for id, p in pairs(plants) do
+            if not p.dead and not lit[id] then
+                local d = #(p.coords - lamp.coords)
+                if d <= L.lampRadius then near[#near + 1] = { id = id, d = d } end
+            end
+        end
+        table.sort(near, function(x, y) return x.d < y.d end)
+        for i = 1, math.min(#near, L.lampMaxPlants) do lit[near[i].id] = true end
+    end
+    return lit
+end
+
+local function notifyOwner(p, msg, kind)
+    local owner = exports.qbx_core:GetPlayerByCitizenId(p.owner)
+    if owner then notify(owner.PlayerData.source, msg, kind) end
+end
+
 CreateThread(function()
     while true do
         Wait(Config.TickSeconds * 1000)
         local perMin = Config.TickSeconds / 60
         local baseGrowth = 100 / math.max(0.1, Config.GrowthMinutes) * perMin
+        local sun, sunSource, raining = sunlight()
+        local lit = sun < Config.Light.lamp and lampLitPlants() or {}
 
-        for _, p in pairs(plants) do
+        for id, p in pairs(plants) do
             local strain = Config.Strains[p.strain]
             if strain and not p.dead and p.growth < 100 then
-                p.water = math.max(0, p.water - Config.WaterDecayPerMinute * perMin * (strain.thirst or 1))
+                local pot = Config.Pots[p.pot or ''] or Config.Pots.mars_pot_plastic
+                local light, source = sun, sunSource
+                if lit[id] then light, source = Config.Light.lamp, 'lamp' end
+                p.light, p.lightSource = light, source
+
+                local waterUse = Config.WaterDecayPerMinute * perMin * (strain.thirst or 1) * (pot.waterMult or 1)
+                if sunSource == 'night' then waterUse = waterUse * Config.Light.nightWaterMult end
+                p.water = math.max(0, p.water - waterUse)
+                if raining then p.water = math.min(100, p.water + Config.Light.rainWaterPerMinute * perMin) end
                 p.food = math.max(0, p.food - Config.FoodDecayPerMinute * perMin)
 
                 if p.water > 0 and p.food > 0 then
@@ -160,12 +233,24 @@ CreateThread(function()
 
                 if p.health <= 0 then
                     p.dead = true
+                    notifyOwner(p, ('Your %s plant died (no water or fertilizer).'):format(strain.label), 'error')
                 else
-                    p.growth = math.min(100, p.growth + baseGrowth * (strain.growthMult or 1) * (p.health / 100))
+                    p.growth = math.min(100, p.growth + baseGrowth * (strain.growthMult or 1) * (p.health / 100) * (light / 100))
+                end
+
+                -- a bad seed shows itself early
+                if p.bad and not p.dead and p.growth >= Config.Genetics.badCheckGrowth then
+                    p.dead, p.failed = true, true
+                    notifyOwner(p, ('Your %s seed did not sprout. Remove it to get your pot back.'):format(strain.label), 'error')
                 end
 
                 savePlant(p)
                 syncPlant(p)
+            elseif strain and not p.dead then
+                -- fully grown: keep the light value fresh for the status text
+                local light, source = sun, sunSource
+                if lit[id] then light, source = Config.Light.lamp, 'lamp' end
+                if light ~= p.light then p.light, p.lightSource = light, source; syncPlant(p) end
             end
         end
     end
@@ -232,7 +317,7 @@ end)
 -- planting
 -- ─────────────────────────────────────────────────────────────
 
-lib.callback.register('mars_drugs:server:plant', function(src, strain, slot, coords)
+lib.callback.register('mars_drugs:server:plant', function(src, strain, slot, coords, potName)
     local cid = citizenId(src)
     local s = Config.Strains[strain]
     if not cid or not s or type(coords) ~= 'vector3' and type(coords) ~= 'table' then return false, 'Could not plant.' end
@@ -249,15 +334,26 @@ lib.callback.register('mars_drugs:server:plant', function(src, strain, slot, coo
         return false, ('You can only have %d plants.'):format(Config.MaxPlantsPerPlayer)
     end
 
+    if not Config.Pots[potName or ''] then return false, 'You need an empty grow pot to plant this seed.' end
+    if exports.ox_inventory:GetItemCount(src, potName) < 1 then
+        return false, 'You need an empty grow pot to plant this seed. Ask around for the black market.'
+    end
+
     local item = exports.ox_inventory:GetSlot(src, slot)
     if not item or (item.name ~= 'mars_seed' and item.name ~= 'mars_weed_seed') or not item.metadata or item.metadata.strain ~= strain then
         return false, 'Seed not found.'
     end
+    local genetics = tonumber(item.metadata.genetics) or Config.Genetics.default
     if not exports.ox_inventory:RemoveItem(src, item.name, 1, nil, slot) then return false, 'Seed not found.' end
+    if not exports.ox_inventory:RemoveItem(src, potName, 1) then
+        exports.ox_inventory:AddItem(src, item.name, 1, item.metadata)
+        return false, 'You need an empty grow pot to plant this seed.'
+    end
+    local bad = math.random() * 100 < Config.BadSeedChance(genetics)
 
-    local id = MySQL.insert.await('INSERT INTO mars_drug_plants (owner, strain, x, y, z) VALUES (?, ?, ?, ?, ?)',
-        { cid, strain, coords.x, coords.y, coords.z })
-    local p = { id = id, owner = cid, strain = strain, coords = coords,
+    local id = MySQL.insert.await('INSERT INTO mars_drug_plants (owner, strain, x, y, z, pot, genetics, bad) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        { cid, strain, coords.x, coords.y, coords.z, potName, genetics, bad and 1 or 0 })
+    local p = { id = id, owner = cid, strain = strain, coords = coords, pot = potName, genetics = genetics, bad = bad,
         growth = 0, water = 50, food = 50, health = 100, score = 100, ticks = 0, dead = false }
     plants[id] = p
     syncPlant(p)
@@ -304,19 +400,38 @@ lib.callback.register('mars_drugs:server:harvest', function(src, id)
 
     local strain = Config.Strains[p.strain]
     local cat = Config.Categories[strain.category]
-    local quality = Config.QualityFor(p.score)
-    local base = Config.Yield.min + (Config.Yield.max - Config.Yield.min) * (p.score / 100)
-    local amount = math.max(1, math.floor(base * (strain.yieldMult or 1) + 0.5))
+    local G = Config.Genetics
+    local genetics = p.genetics or G.default
+    local score = p.score
+    if genetics < G.lowCap then score = math.min(score, G.lowCapScore) end -- weak genetics: never Exotic
+    local quality = Config.QualityFor(score)
+    local pot = Config.Pots[p.pot or ''] or Config.Pots.mars_pot_plastic
+    local base = Config.Yield.min + (Config.Yield.max - Config.Yield.min) * (score / 100)
+    local mult = (strain.yieldMult or 1) * (pot.yieldMult or 1) * (1 + G.yieldBonus * genetics / 100)
+    local amount = math.max(1, math.floor(base * mult + 0.5))
     local meta = Config.ProductMeta(p.strain, quality.key)
 
     if not exports.ox_inventory:CanCarryItem(src, cat.harvest, amount, meta) then
         return false, 'Not enough space in your inventory.'
     end
     exports.ox_inventory:AddItem(src, cat.harvest, amount, meta)
-    removePlant(id)
+
+    -- good plants can give seeds with similar genetics (breeding)
+    local seedText = ''
+    if (quality.key == 'high' or quality.key == 'exotic') and math.random(100) <= G.breedChance then
+        local count = math.random(G.breedMin, G.breedMax)
+        for _ = 1, count do
+            local child = genetics + math.random(-G.breedSpread, G.breedSpread)
+            if math.random(100) <= G.mutationChance then child = child + G.mutationBonus end
+            child = math.max(0, math.min(100, child))
+            exports.ox_inventory:AddItem(src, 'mars_seed', 1, Config.SeedMeta(p.strain, child, 'bred'))
+        end
+        seedText = (' You also got %d seed%s!'):format(count, count > 1 and 's' or '')
+    end
+    removePlant(id) -- the pot is used up
     local nextStep = cat.dried and ' Dry it on the drying rack at the lab (/druglab), then pack it at the table.'
         or ' Take it to the processing table at the lab.'
-    return true, ('Harvested %d × %s (%s quality).%s'):format(amount, strain.label, quality.label, nextStep)
+    return true, ('Harvested %d × %s (%s quality).%s%s'):format(amount, strain.label, quality.label, seedText, nextStep)
 end)
 
 lib.callback.register('mars_drugs:server:destroy', function(src, id)
@@ -326,7 +441,68 @@ lib.callback.register('mars_drugs:server:destroy', function(src, id)
         return false, 'Only the owner or the police can destroy this plant.'
     end
     removePlant(id)
-    return true, 'Plant destroyed.'
+    -- a seed that did not sprout: the pot is still good
+    if p.failed and Config.Pots[p.pot or ''] then
+        exports.ox_inventory:AddItem(src, p.pot, 1)
+        return true, ('Removed the dead sprout. You got your %s back.'):format(Config.Pots[p.pot].label)
+    end
+    return true, isPolice(src) and 'Plant destroyed and pot seized.' or 'Plant destroyed.'
+end)
+
+-- ─────────────────────────────────────────────────────────────
+-- grow lamps
+-- ─────────────────────────────────────────────────────────────
+
+local function publicLamp(l) return { id = l.id, coords = l.coords, heading = l.heading or 0.0 } end
+
+lib.callback.register('mars_drugs:server:getLamps', function()
+    local list = {}
+    for _, l in pairs(lamps) do list[#list + 1] = publicLamp(l) end
+    return list
+end)
+
+CreateThread(function()
+    Wait(1000)
+    exports.qbx_core:CreateUseableItem('mars_grow_lamp', function(source)
+        TriggerClientEvent('mars_drugs:client:placeLamp', source)
+    end)
+end)
+
+lib.callback.register('mars_drugs:server:placeLamp', function(src, coords, heading)
+    local cid = citizenId(src)
+    if not cid or type(coords) ~= 'vector3' and type(coords) ~= 'table' then return false, 'Could not place the lamp.' end
+    coords = vec3(coords.x, coords.y, coords.z)
+    if not near(src, coords, 3.0) then return false, 'You are too far away.' end
+    for _, l in pairs(lamps) do
+        if #(l.coords - coords) < 1.0 then return false, 'There is already a lamp here.' end
+    end
+    if not exports.ox_inventory:RemoveItem(src, 'mars_grow_lamp', 1) then return false, 'You have no grow lamp.' end
+    local id = MySQL.insert.await('INSERT INTO mars_drug_lamps (owner, x, y, z, h) VALUES (?, ?, ?, ?, ?)',
+        { cid, coords.x, coords.y, coords.z, tonumber(heading) or 0.0 })
+    lamps[id] = { id = id, owner = cid, coords = coords, heading = tonumber(heading) or 0.0 }
+    TriggerClientEvent('mars_drugs:client:lampAdded', -1, publicLamp(lamps[id]))
+    return true, ('Grow lamp placed. It lights up to %d plants at night.'):format(Config.Light.lampMaxPlants)
+end)
+
+local function removeLamp(id)
+    lamps[id] = nil
+    MySQL.query('DELETE FROM mars_drug_lamps WHERE id = ?', { id })
+    TriggerClientEvent('mars_drugs:client:lampRemoved', -1, id)
+end
+
+-- anyone can take a lamp (it can be stolen); on-duty police seize it instead
+lib.callback.register('mars_drugs:server:takeLamp', function(src, id)
+    local l = lamps[id]
+    if not l then return false, 'Lamp not found.' end
+    if not near(src, l.coords, 3.0) then return false, 'You are too far away.' end
+    if isPolice(src) then
+        removeLamp(id)
+        return true, 'Grow lamp seized.'
+    end
+    if not exports.ox_inventory:CanCarryItem(src, 'mars_grow_lamp', 1) then return false, 'Not enough space in your inventory.' end
+    removeLamp(id)
+    exports.ox_inventory:AddItem(src, 'mars_grow_lamp', 1)
+    return true, 'You took the grow lamp.'
 end)
 
 -- ─────────────────────────────────────────────────────────────
@@ -551,13 +727,17 @@ end)
 
 lib.addCommand('drugkit', { help = 'Mars drugs: give test items', restricted = 'group.admin' }, function(src)
     for _, key in ipairs(Config.StrainOrder) do
-        exports.ox_inventory:AddItem(src, 'mars_seed', 1, Config.SeedMeta(key))
+        exports.ox_inventory:AddItem(src, 'mars_seed', 1, Config.SeedMeta(key, nil, 'black'))
     end
     exports.ox_inventory:AddItem(src, 'water', 15)
     exports.ox_inventory:AddItem(src, 'weed_nutrition', 8)
     exports.ox_inventory:AddItem(src, 'empty_weed_bag', 30)
     exports.ox_inventory:AddItem(src, 'rolling_paper', 20)
     exports.ox_inventory:AddItem(src, 'mars_chemicals', 5)
+    exports.ox_inventory:AddItem(src, 'mars_pot_plastic', 4)
+    exports.ox_inventory:AddItem(src, 'mars_pot_fabric', 4)
+    exports.ox_inventory:AddItem(src, 'mars_pot_smart', 4)
+    exports.ox_inventory:AddItem(src, 'mars_grow_lamp', 2)
     notify(src, 'Test items given.', 'success')
 end)
 
