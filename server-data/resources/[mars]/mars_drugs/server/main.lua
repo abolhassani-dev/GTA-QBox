@@ -160,19 +160,25 @@ end)
 -- ─────────────────────────────────────────────────────────────
 
 -- light from the in-game time and weather (Renewed-Weathersync GlobalStates)
+local lightOverride = nil -- admin test: 'day', 'night', 'rain' or nil
+
 local function sunlight()
     local L = Config.Light
+    if lightOverride == 'night' then return L.night, 'night', false end
+    if lightOverride == 'rain' then return L.rain, 'rain', true end
+    if lightOverride == 'day' then return L.sunny, 'sun', false end
     local t = GlobalState.currentTime
     local hour = t and t.hour or tonumber(os.date('%H'))
     local day = L.dayStart <= L.dayEnd and (hour >= L.dayStart and hour < L.dayEnd)
         or (hour >= L.dayStart or hour < L.dayEnd)
     local w = GlobalState.weather
     local weather = (type(w) == 'table' and w.weather or 'CLEAR'):upper()
-    local raining = weather == 'RAIN' or weather == 'THUNDER' or weather == 'CLEARING'
+    -- only real rain fills the water (CLEARING = rain stopping, counts as cloudy)
+    local raining = (type(w) == 'table' and w.isRain == true) or weather == 'RAIN' or weather == 'THUNDER'
     if not day then return L.night, 'night', raining end
     if raining then return L.rain, 'rain', true end
     if weather:find('SNOW') or weather == 'BLIZZARD' or weather == 'XMAS' then return L.snow, 'snow', false end
-    if weather == 'CLOUDS' or weather == 'OVERCAST' or weather == 'FOGGY' or weather == 'SMOG' then return L.cloudy, 'cloudy', false end
+    if weather == 'CLOUDS' or weather == 'OVERCAST' or weather == 'FOGGY' or weather == 'SMOG' or weather == 'CLEARING' then return L.cloudy, 'cloudy', false end
     return L.sunny, 'sun', false
 end
 
@@ -724,6 +730,24 @@ end)
 -- ─────────────────────────────────────────────────────────────
 -- admin test commands
 -- ─────────────────────────────────────────────────────────────
+
+-- /druglight day|night|rain|auto  – force the plant light for testing (auto = real time/weather)
+lib.addCommand('druglight', {
+    help = 'Mars drugs test: force plant light (day / night / rain / auto)',
+    restricted = 'group.admin',
+    params = { { name = 'mode', type = 'string', help = 'day, night, rain or auto' } },
+}, function(src, args)
+    local mode = tostring(args.mode or ''):lower()
+    if mode ~= 'day' and mode ~= 'night' and mode ~= 'rain' and mode ~= 'auto' then
+        return notify(src, 'Use: /druglight day | night | rain | auto', 'error')
+    end
+    lightOverride = mode ~= 'auto' and mode or nil
+    GlobalState.marsDrugLight = lightOverride
+    local t = GlobalState.currentTime
+    local w = GlobalState.weather
+    notify(src, ('Plant light: %s. Server time %s, weather %s. Plants update within %d seconds.'):format(
+        mode, t and ('%02d:%02d'):format(t.hour, t.minute) or '?', type(w) == 'table' and tostring(w.weather) or '?', Config.TickSeconds), 'success')
+end)
 
 lib.addCommand('drugkit', { help = 'Mars drugs: give test items', restricted = 'group.admin' }, function(src)
     for _, key in ipairs(Config.StrainOrder) do

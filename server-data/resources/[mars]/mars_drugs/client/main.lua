@@ -350,7 +350,7 @@ end)
 CreateThread(function()
     while true do
         local hour = GetClockHours()
-        local night = not (hour >= Config.Light.dayStart and hour < Config.Light.dayEnd)
+        local night = not (hour >= Config.Light.dayStart and hour < Config.Light.dayEnd) or GlobalState.marsDrugLight == 'night'
         local any = false
         if night then
             local pos = GetEntityCoords(cache.ped)
