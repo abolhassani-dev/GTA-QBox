@@ -105,6 +105,8 @@ function openBlackMarketAdmin()
           onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:bmMove', false)); openBlackMarketAdmin() end },
         { title = 'Add a dealer spot where I stand', icon = 'fa-solid fa-plus',
           onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:bmAddSpot', false)); openBlackMarketAdmin() end },
+        { title = 'Teleport to the informant', icon = 'fa-solid fa-person-walking-arrow-right',
+          onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:gotoInformant', false)) end },
         { title = 'Move the informant here', icon = 'fa-solid fa-person',
           onSelect = function() bmNotify(lib.callback.await('mars_drugs:admin:moveInformant', false)) end },
     }

@@ -269,6 +269,13 @@ lib.callback.register('mars_drugs:admin:bmForce', function(src, mode)
     return true, ('Black market & informant: %s'):format(mode == 'open' and 'always open (test)' or mode == 'closed' and 'always closed (test)' or 'real night hours')
 end)
 
+lib.callback.register('mars_drugs:admin:gotoInformant', function(src)
+    if not isAdmin(src) then return false, 'No permission.' end
+    local c = Config.Informant.coords
+    SetEntityCoords(GetPlayerPed(src), c.x + 1.5, c.y + 1.5, c.z + 1.0, false, false, false, false)
+    return true, isOpen() and 'Teleported next to the informant.' or 'Teleported. The informant only comes out at night (use "Test: always open").'
+end)
+
 lib.callback.register('mars_drugs:admin:moveInformant', function(src)
     if not isAdmin(src) then return false, 'No permission.' end
     local ped = GetPlayerPed(src)
