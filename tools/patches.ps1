@@ -125,3 +125,27 @@ Edit-File (Join-Path $Res '[qbx]\qbx_core\client\main.lua') {
     if ($t -match 'mars: late vehicle name check') { return $t }
     return ($t -replace '(?m)^CreateThread\(function\(\)(\r?\n)(\s*)for _, v in pairs\(GetVehiclesByName\(\)\) do', "CreateThread(function()`$1`$2Wait(20000) -- mars: late vehicle name check`$1`$2for _, v in pairs(GetVehiclesByName()) do")
 }
+
+# 13. qbx_core vehicle list: remove vehicles that need a newer game build than ours
+#     (sv_enforceGameBuild 3258). They cannot spawn, cause F8 warnings and would be
+#     sold in the dealership. If the game build is raised later, delete this patch.
+Edit-File (Join-Path $Res '[qbx]\qbx_core\shared\vehicles.lua') {
+    param($t)
+    if ($t -match 'mars: newer than build 3258') { return $t }
+    if ($t -notmatch '(?m)^return \{') { return $t }
+    $t = [regex]::new('(?m)^return \{').Replace($t, 'local marsVehicles = {', 1)
+    $tail = @'
+
+-- mars: newer than build 3258 (they do not exist in our game version)
+for _, model in ipairs({
+    'polcoquette4', 'flatbed2', 'banshee3', 'cargobob5', 'maverick2', 'uranus', '1352', 'coquette6',
+    'duster2', 'woodlander', 'tampa4', 'suzume', 'stockade4', 'sentinel5', 'policeb2', 'minimus',
+    'everon3', 'drift1352', 'driftgauntlet4', 'driftdominator10', 'driftchavosv6', 'cheetah3', 'youga5',
+    'driftjester3', 'chavosv6', 'firebolt', 'polcaracara', 'drifthardy', 'titan2', 'hardy', 'driftfuto2',
+    'freightcar3', 'polterminus', 'jester5', 'driftcheburek', 'rapidgt4',
+}) do marsVehicles[model] = nil end
+
+return marsVehicles
+'@
+    return $t.TrimEnd() + "`r`n" + $tail
+}
