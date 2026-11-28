@@ -108,3 +108,5 @@ end)
 AddEventHandler('onResourceStop', function(name)
     if name == GetCurrentResourceName() and isOpen then SetNuiFocus(false, false) end
 end)
+
+print(('^2[mars_chat] client version %s loaded^0'):format(GetResourceMetadata(GetCurrentResourceName(), 'version', 0)))
