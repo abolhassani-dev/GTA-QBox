@@ -125,3 +125,23 @@ CreateThread(function()
         end
     end
 end)
+
+-- F8 console of admins (sent by client.lua) -> logs\game-<name>-DATE.log
+RegisterNetEvent('mars_ops:server:clientLog', function(lines)
+    local src = source
+    if not IsPlayerAceAllowed(src, 'admin') then
+        TriggerClientEvent('mars_ops:client:stopLog', src)
+        return
+    end
+    if type(lines) ~= 'table' or type(io) ~= 'table' then return end
+    local base = GetResourcePath(RES):gsub('\\', '/')
+    local root = base:match('^(.*)/server%-data/') or base
+    local name = (GetPlayerName(src) or tostring(src)):gsub('[^%w_%-]', '_')
+    local f = io.open(('%s/logs/game-%s-%s.log'):format(root, name, os.date('%Y-%m-%d')), 'a')
+    if not f then return end
+    local stamp = os.date('%H:%M:%S')
+    for i = 1, math.min(#lines, 500) do
+        f:write(stamp, ' ', tostring(lines[i]), '\n')
+    end
+    f:close()
+end)
