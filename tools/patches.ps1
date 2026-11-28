@@ -190,3 +190,15 @@ Edit-File (Join-Path $Res '[voice]\pma-voice\client\module\radio.lua') {
     $new = "end`r`nif gameVersion ~= 'redm' then -- mars: also on VMP (its game name may not be 'fivem')`r`n`tRegisterCommand('+mars_radiotalk', function() ExecuteCommand('+radiotalk') end, false)`r`n`tRegisterCommand('-mars_radiotalk', function() ExecuteCommand('-radiotalk') end, false)`r`n`tRegisterKeyMapping('+mars_radiotalk', 'Talk over Radio', 'keyboard', GetConvar('voice_defaultRadio', 'LMENU'))"
     return $t.Replace($old, $new)
 }
+
+# 18. pma-voice: the old saved Alt key still calls "+radiotalk" directly. Only accept the
+#     radio key through the new "+mars_radiotalk" (CAPS LOCK or whatever the player sets).
+Edit-File (Join-Path $Res '[voice]\pma-voice\client\module\radio.lua') {
+    param($t)
+    if ($t -match 'MarsRadioKey') { return $t }
+    $t = $t.Replace("RegisterCommand('+radiotalk', function()`r`n", "RegisterCommand('+radiotalk', function()`r`n`tif not MarsRadioKey then return end -- mars: ignore the old Alt binding`r`n")
+    $t = $t.Replace("RegisterCommand('+radiotalk', function()`n`tif GetConvarInt", "RegisterCommand('+radiotalk', function()`n`tif not MarsRadioKey then return end -- mars: ignore the old Alt binding`n`tif GetConvarInt")
+    $t = $t.Replace("RegisterCommand('+mars_radiotalk', function() ExecuteCommand('+radiotalk') end, false)", "RegisterCommand('+mars_radiotalk', function() MarsRadioKey = true; ExecuteCommand('+radiotalk') end, false)")
+    $t = $t.Replace("RegisterCommand('-mars_radiotalk', function() ExecuteCommand('-radiotalk') end, false)", "RegisterCommand('-mars_radiotalk', function() ExecuteCommand('-radiotalk'); MarsRadioKey = false end, false)")
+    return $t
+}
