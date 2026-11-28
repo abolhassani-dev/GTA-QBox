@@ -116,3 +116,12 @@ foreach ($cfg in @((Join-Path $Res '[phone]\npwd\config.json'), (Join-Path $Res 
         return ($t -replace '"apps"\s*:\s*\[\s*"npwd_qbx_mail"\s*,\s*"npwd_qbx_garages"\s*\]', '"apps": ["npwd_qbx_mail"]')
     }
 }
+
+# 12. qbx_core: the vehicle-name check runs while the game is still loading, so vehicles
+#     from newer game builds show ~40 false "Could not find gameName" warnings in F8.
+#     Wait 20 s before checking; only vehicles that really do not exist are reported.
+Edit-File (Join-Path $Res '[qbx]\qbx_core\client\main.lua') {
+    param($t)
+    if ($t -match 'mars: late vehicle name check') { return $t }
+    return ($t -replace '(?m)^CreateThread\(function\(\)(\r?\n)(\s*)for _, v in pairs\(GetVehiclesByName\(\)\) do', "CreateThread(function()`$1`$2Wait(20000) -- mars: late vehicle name check`$1`$2for _, v in pairs(GetVehiclesByName()) do")
+}
