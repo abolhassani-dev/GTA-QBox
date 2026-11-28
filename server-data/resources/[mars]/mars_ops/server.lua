@@ -36,6 +36,9 @@ end
 local function handle(req)
     local players = #GetPlayers()
     local countdown = tonumber(req.countdown) or 0
+    -- only removing old scripts: nothing players can notice, so no countdown and no messages
+    local silent = #list(req.restart) == 0
+    if silent then players = 0 end
     writeResult({ 'id=' .. req.id, 'state=working' })
     print(('[mars_ops] live update %s: restart=%s stop=%s'):format(req.id, req.restart or '', req.stop or ''))
 
@@ -64,7 +67,7 @@ local function handle(req)
     end
 
     if players > 0 then notifyAll('Update finished. Thanks for your patience!', 'success') end
-    writeResult({ 'id=' .. req.id, 'state=done', 'players=' .. players,
+    writeResult({ 'id=' .. req.id, 'state=done', 'players=' .. #GetPlayers(),
         'ok=' .. table.concat(ok, ','), 'failed=' .. table.concat(failed, ','), 'stopped=' .. table.concat(stopped, ',') })
     print(('[mars_ops] live update %s done. ok=%s failed=%s'):format(req.id, table.concat(ok, ','), table.concat(failed, ',')))
 end

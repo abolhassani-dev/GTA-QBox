@@ -131,7 +131,7 @@ if ($restart.Count -gt 0) {
         $id = [guid]::NewGuid().ToString('N').Substring(0, 12)
         $req = @("id=$id", "countdown=$countdown", "restart=$($live -join ',')", "stop=$($stop -join ',')")
         [IO.File]::WriteAllLines((Join-Path $Ops 'request.txt'), $req)
-        if ($countdown -gt 0 -and $players -gt 0) {
+        if ($countdown -gt 0 -and $players -gt 0 -and $live.Count -gt 0) {
             Write-Host "   $players player(s) online - they were warned, restarting in $countdown seconds..." -ForegroundColor Cyan
         }
 
