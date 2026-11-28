@@ -1,4 +1,4 @@
--- hot-update test change 1
+-- hot-update test change 2
 -- /testlist – tick off what you have tested. Progress is saved on this PC.
 
 local KVP = 'mars_testlist:'
