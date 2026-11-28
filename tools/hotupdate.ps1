@@ -97,7 +97,43 @@ function Send-Rcon([string]$cmd) {
     } catch { return $null } finally { $udp.Close() }
 }
 
+# ---------- settings (hot-update-settings.txt) ----------
+$countdown = 10
+$settingsFile = Join-Path $Root 'hot-update-settings.txt'
+if (-not (Test-Path $settingsFile)) {
+    # created once with defaults; it is not in git, so your changes are never overwritten
+    $default = @(
+        '# Mars Community 2 - hot-update.bat settings',
+        '# Change the number after the = and save the file.',
+        '',
+        '# Seconds of warning players get before scripts restart (0 = no countdown).',
+        '# If nobody is online, the countdown is skipped automatically.',
+        'countdown_seconds=10'
+    )
+    Set-Content -Path $settingsFile -Value $default -Encoding ASCII
+}
+if (Test-Path $settingsFile) {
+    $m = Select-String -Path $settingsFile -Pattern '^\s*countdown_seconds\s*=\s*(\d+)' | Select-Object -First 1
+    if ($m) { $countdown = [int]$m.Matches[0].Groups[1].Value }
+}
+
+# ---------- log (logs\hot-updates.log) ----------
+$logDir = Join-Path $Root 'logs'
+[void][IO.Directory]::CreateDirectory($logDir)
+$logFile = Join-Path $logDir 'hot-updates.log'
+function Write-Log([string]$line) {
+    Add-Content -Path $logFile -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $line) -Encoding UTF8
+}
+Write-Log ("update {0} -> {1} | live: {2} | full restart needed: {3}" -f $before.Substring(0, 7), $after.Substring(0, 7), ($restart -join ', '), ($full -join ', '))
+
+# resource folder still exists? (deleted scripts are stopped instead of restarted)
+function Test-ResourceExists([string]$name) {
+    return $null -ne (Get-ChildItem -Path $Res -Directory -Recurse -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
+
 if ($restart.Count -gt 0) {
+    # mars_ops (the helper commands) goes first, so the rest can use it
+    if ($restart.Contains('mars_ops')) { [void]$restart.Remove('mars_ops'); $restart.Insert(0, 'mars_ops') }
     Write-Host "`nScripts to restart live: $($restart -join ', ')" -ForegroundColor Cyan
     $ok = $false
     if ($pw) {
@@ -108,13 +144,54 @@ if ($restart.Count -gt 0) {
         Write-Host '   The live update could not reach the server - NOTHING was restarted.' -ForegroundColor Red
         Write-Host '   Close the server window and run start.bat once (this turns the live update on).'
         Write-Host '   After that, hot-update.bat works without restarts.'
+        Write-Log 'FAILED: could not reach the server (nothing restarted)'
     } else {
-        foreach ($r in $restart) {
-            $out = Send-Rcon "ensure $r"
-            Write-Host "   restarted $r" -ForegroundColor Green
-            if ($out) { Write-Host "      $out" }
+        if ($restart.Contains('mars_ops')) { [void](Send-Rcon 'ensure mars_ops'); Start-Sleep -Milliseconds 800 }
+
+        # countdown for players (skipped when nobody is online)
+        $players = 0
+        $pc = Send-Rcon 'mars_playercount'
+        if ($pc -match 'PLAYERS:(\d+)') { $players = [int]$Matches[1] }
+        if ($countdown -gt 0 -and $players -gt 0) {
+            Write-Host "   $players player(s) online - warning them, restarting in $countdown seconds..." -ForegroundColor Cyan
+            [void](Send-Rcon "mars_update start $countdown")
+            for ($i = $countdown; $i -gt 0; $i--) { Write-Host -NoNewline "`r   $i  "; Start-Sleep -Seconds 1 }
+            Write-Host ''
         }
-        Write-Host "`nDone - players stay connected. If something looks strange in game, reconnect to the server." -ForegroundColor Green
+        [void](Send-Rcon 'mars_update now')
+
+        $failed = @()
+        foreach ($r in $restart) {
+            if (-not (Test-ResourceExists $r)) {
+                [void](Send-Rcon "stop $r")
+                Write-Host "   stopped $r (it was removed)" -ForegroundColor Yellow
+                Write-Log "stopped $r (removed)"
+                continue
+            }
+            $out = if ($r -eq 'mars_ops') { '' } else { Send-Rcon "ensure $r" }
+            Start-Sleep -Milliseconds 1500
+            $state = $null
+            $st = Send-Rcon "mars_resstate $r"
+            if ($st -match "STATE:[^:]+:(\w+)") { $state = $Matches[1] }
+            $looksBad = $out -match "Couldn't start|Failed to start|error"
+            if ($state -eq 'started' -or ($null -eq $state -and -not $looksBad)) {
+                Write-Host "   restarted $r" -ForegroundColor Green
+                Write-Log "ok $r"
+            } else {
+                $failed += $r
+                Write-Host "   FAILED to start $r (state: $state)" -ForegroundColor Red
+                if ($out) { Write-Host "      $out" -ForegroundColor Red }
+                Write-Log "FAILED $r state=$state $out"
+            }
+        }
+        [void](Send-Rcon 'mars_update done')
+
+        if ($failed.Count -gt 0) {
+            Write-Host "`nSOME SCRIPTS DID NOT START: $($failed -join ', ')" -ForegroundColor Red
+            Write-Host 'Send a screenshot of this window AND of the server window to the developer.' -ForegroundColor Red
+        } else {
+            Write-Host "`nDone - players stay connected. If something looks strange in game, reconnect to the server." -ForegroundColor Green
+        }
     }
 }
 
