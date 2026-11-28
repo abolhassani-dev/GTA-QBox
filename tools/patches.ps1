@@ -179,3 +179,14 @@ Edit-File (Join-Path $Res '[qbx]\qbx_radio\config\shared.lua') {
     if ($t -match 'bcso') { return $t }
     return ([regex]::Replace($t, '(?m)^(\s*)police = true,', '$1police = true,$1bcso = true,$1sasp = true,'.Replace('$1bcso', "`r`n`$1bcso").Replace('$1sasp', "`r`n`$1sasp")))
 }
+
+# 17. pma-voice: the game remembers the old radio key (Left Alt) per player, and VMP has no
+#     key-binding menu for it. Register the radio key under a NEW name, so the new default
+#     (voice_defaultRadio = CAPS LOCK) applies to everyone and Alt stops triggering the radio.
+Edit-File (Join-Path $Res '[voice]\pma-voice\client\module\radio.lua') {
+    param($t)
+    if ($t -match 'mars_radiotalk') { return $t }
+    $old = "RegisterKeyMapping('+radiotalk', 'Talk over Radio', 'keyboard', GetConvar('voice_defaultRadio', 'LMENU'))"
+    $new = "end`r`nif gameVersion ~= 'redm' then -- mars: also on VMP (its game name may not be 'fivem')`r`n`tRegisterCommand('+mars_radiotalk', function() ExecuteCommand('+radiotalk') end, false)`r`n`tRegisterCommand('-mars_radiotalk', function() ExecuteCommand('-radiotalk') end, false)`r`n`tRegisterKeyMapping('+mars_radiotalk', 'Talk over Radio', 'keyboard', GetConvar('voice_defaultRadio', 'LMENU'))"
+    return $t.Replace($old, $new)
+}
