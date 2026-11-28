@@ -137,15 +137,30 @@ Edit-File (Join-Path $Res '[qbx]\qbx_core\shared\vehicles.lua') {
     $tail = @'
 
 -- mars: newer than build 3258 (they do not exist in our game version)
+local marsRemove = {}
 for _, model in ipairs({
     'polcoquette4', 'flatbed2', 'banshee3', 'cargobob5', 'maverick2', 'uranus', '1352', 'coquette6',
     'duster2', 'woodlander', 'tampa4', 'suzume', 'stockade4', 'sentinel5', 'policeb2', 'minimus',
     'everon3', 'drift1352', 'driftgauntlet4', 'driftdominator10', 'driftchavosv6', 'cheetah3', 'youga5',
     'driftjester3', 'chavosv6', 'firebolt', 'polcaracara', 'drifthardy', 'titan2', 'hardy', 'driftfuto2',
     'freightcar3', 'polterminus', 'jester5', 'driftcheburek', 'rapidgt4',
-}) do marsVehicles[model] = nil end
+}) do marsRemove[model] = true end
+-- match the table key AND the model name (in some Qbox versions they differ)
+for key, v in pairs(marsVehicles) do
+    if marsRemove[key] or (type(v) == 'table' and marsRemove[tostring(v.model)]) then marsVehicles[key] = nil end
+end
 
 return marsVehicles
 '@
     return $t.TrimEnd() + "`r`n" + $tail
+}
+
+# 14. upgrade patch 13 (first version removed by table key only; '1352' and 'drift1352'
+#     have a different key in some Qbox versions) -> also match the model name
+Edit-File (Join-Path $Res '[qbx]\qbx_core\shared\vehicles.lua') {
+    param($t)
+    if ($t -notmatch 'do marsVehicles\[model\] = nil end') { return $t }
+    $t = $t.Replace('for _, model in ipairs({', "local marsRemove = {}`r`nfor _, model in ipairs({")
+    $t = $t.Replace('}) do marsVehicles[model] = nil end', "}) do marsRemove[model] = true end`r`nfor key, v in pairs(marsVehicles) do`r`n    if marsRemove[key] or (type(v) == 'table' and marsRemove[tostring(v.model)]) then marsVehicles[key] = nil end`r`nend")
+    return $t
 }
