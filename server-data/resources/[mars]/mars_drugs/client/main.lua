@@ -39,8 +39,15 @@ local function snapToGround(entity, isPed)
     local c = GetEntityCoords(entity)
     local z = groundZ(c.x, c.y, c.z)
     FreezeEntityPosition(entity, false)
-    SetEntityCoordsNoOffset(entity, c.x, c.y, z, false, false, false)
-    if not isPed then PlaceObjectOnGroundProperly(entity) end
+    if isPed then
+        -- a ped's position is its hips (about 1 m above the feet): put the hips 1 m above the
+        -- ground and let it settle, otherwise half of the body ends up under the floor
+        SetEntityCoordsNoOffset(entity, c.x, c.y, z + 1.0, false, false, false)
+        Wait(400)
+    else
+        SetEntityCoordsNoOffset(entity, c.x, c.y, z, false, false, false)
+        PlaceObjectOnGroundProperly(entity)
+    end
     FreezeEntityPosition(entity, true)
 end
 
