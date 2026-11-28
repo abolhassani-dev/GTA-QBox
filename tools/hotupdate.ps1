@@ -15,7 +15,7 @@ $Secrets = Join-Path $Data 'secrets.cfg'
 Set-Location $Root
 
 # scripts that cannot be restarted live (everything depends on them)
-$CoreOnly = @('mars_identity', 'oxmysql', 'ox_lib', 'qbx_core', 'ox_inventory', 'ox_target', 'pma-voice', 'npwd')
+$CoreOnly = @('mars_ops', 'mars_identity', 'oxmysql', 'ox_lib', 'qbx_core', 'ox_inventory', 'ox_target', 'pma-voice', 'npwd')
 
 # ---------- git ----------
 $git = 'git'
@@ -71,32 +71,6 @@ if ($restart.Count -eq 0 -and $full.Count -eq 0) {
     exit 0
 }
 
-# ---------- remote console ----------
-$pw = $null
-if (Test-Path $Secrets) {
-    $m = Select-String -Path $Secrets -Pattern 'rcon_password\s+"([^"]+)"' | Select-Object -First 1
-    if ($m) { $pw = $m.Matches[0].Groups[1].Value }
-    if (-not $pw) {
-        # create the password now; the server reads it at its next full start
-        $chars = [char[]]'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-        $pw = -join (1..24 | ForEach-Object { $chars | Get-Random })
-        Add-Content -Path $Secrets -Value "`r`nrcon_password `"$pw`"" -Encoding ASCII
-    }
-}
-
-function Send-Rcon([string]$cmd) {
-    $udp = New-Object Net.Sockets.UdpClient
-    $udp.Client.ReceiveTimeout = 4000
-    try {
-        $udp.Connect('127.0.0.1', 30120)
-        $bytes = [byte[]](@(255, 255, 255, 255) + [Text.Encoding]::UTF8.GetBytes("rcon $pw $cmd"))
-        [void]$udp.Send($bytes, $bytes.Length)
-        $ep = New-Object Net.IPEndPoint([Net.IPAddress]::Any, 0)
-        $reply = $udp.Receive([ref]$ep)
-        return ([Text.Encoding]::UTF8.GetString($reply, 4, $reply.Length - 4) -replace '^print ', '').Trim()
-    } catch { return $null } finally { $udp.Close() }
-}
-
 # ---------- settings (hot-update-settings.txt) ----------
 $countdown = 10
 $settingsFile = Join-Path $Root 'hot-update-settings.txt'
@@ -131,70 +105,65 @@ function Test-ResourceExists([string]$name) {
     return $null -ne (Get-ChildItem -Path $Res -Directory -Recurse -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 1)
 }
 
-if ($restart.Count -gt 0) {
-    # mars_ops (the helper commands) goes first, so the rest can use it
-    if ($restart.Contains('mars_ops')) { [void]$restart.Remove('mars_ops'); $restart.Insert(0, 'mars_ops') }
-    Write-Host "`nScripts to restart live: $($restart -join ', ')" -ForegroundColor Cyan
-    $ok = $false
-    $reply = $null
-    if ($pw) {
-        $reply = Send-Rcon 'refresh'
-        $ok = $null -ne $reply -and $reply -notmatch 'Invalid password|rcon_password'
+# ---------- talk to the running server through mars_ops (files) ----------
+$Ops = Join-Path (Join-Path $Res '[mars]') 'mars_ops'
+function Read-KV([string]$file) {
+    $t = @{}
+    if ([IO.File]::Exists($file)) {
+        foreach ($line in [IO.File]::ReadAllLines($file)) { if ($line -match '^\s*(\w+)\s*=\s*(.*)$') { $t[$Matches[1]] = $Matches[2].Trim() } }
     }
-    if (-not $ok) {
-        Write-Host '   The live update could not reach the server - NOTHING was restarted.' -ForegroundColor Red
-        if (-not $pw) { Write-Host '   Reason: no rcon_password in server-data\secrets.cfg' -ForegroundColor Red }
-        elseif ($null -eq $reply) { Write-Host '   Reason: the server did not answer (not running, or remote console disabled)' -ForegroundColor Red }
-        else { Write-Host ('   Reason: server answered: ' + $reply) -ForegroundColor Red }
-        Write-Host '   Close the server window and run start.bat once (this turns the live update on).'
-        Write-Host '   After that, hot-update.bat works without restarts.'
-        Write-Log 'FAILED: could not reach the server (nothing restarted)'
+    return $t
+}
+
+if ($restart.Count -gt 0) {
+    Write-Host "`nScripts to restart live: $($restart -join ', ')" -ForegroundColor Cyan
+    $status = Read-KV (Join-Path $Ops 'status.txt')
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $alive = $status.ContainsKey('alive') -and ($now - [long]$status['alive']) -lt 15
+    if (-not $alive) {
+        Write-Host '   The server is not running (or mars_ops is not started) - NOTHING was restarted.' -ForegroundColor Red
+        Write-Host '   The changes are downloaded; they load the next time you run start.bat.'
+        Write-Log 'FAILED: server not running (nothing restarted)'
     } else {
-        if ($restart.Contains('mars_ops')) { [void](Send-Rcon 'ensure mars_ops'); Start-Sleep -Milliseconds 800 }
-
-        # countdown for players (skipped when nobody is online)
-        $players = 0
-        $pc = Send-Rcon 'mars_playercount'
-        if ($pc -match 'PLAYERS:(\d+)') { $players = [int]$Matches[1] }
+        $players = [int]$status['players']
+        $stop = @(); $live = @()
+        foreach ($r in $restart) { if (Test-ResourceExists $r) { $live += $r } else { $stop += $r } }
+        $id = [guid]::NewGuid().ToString('N').Substring(0, 12)
+        $req = @("id=$id", "countdown=$countdown", "restart=$($live -join ',')", "stop=$($stop -join ',')")
+        [IO.File]::WriteAllLines((Join-Path $Ops 'request.txt'), $req)
         if ($countdown -gt 0 -and $players -gt 0) {
-            Write-Host "   $players player(s) online - warning them, restarting in $countdown seconds..." -ForegroundColor Cyan
-            [void](Send-Rcon "mars_update start $countdown")
-            for ($i = $countdown; $i -gt 0; $i--) { Write-Host -NoNewline "`r   $i  "; Start-Sleep -Seconds 1 }
-            Write-Host ''
+            Write-Host "   $players player(s) online - they were warned, restarting in $countdown seconds..." -ForegroundColor Cyan
         }
-        [void](Send-Rcon 'mars_update now')
 
-        $failed = @()
-        foreach ($r in $restart) {
-            if (-not (Test-ResourceExists $r)) {
-                [void](Send-Rcon "stop $r")
-                Write-Host "   stopped $r (it was removed)" -ForegroundColor Yellow
-                Write-Log "stopped $r (removed)"
-                continue
-            }
-            $out = if ($r -eq 'mars_ops') { '' } else { Send-Rcon "ensure $r" }
-            Start-Sleep -Milliseconds 1500
-            $state = $null
-            $st = Send-Rcon "mars_resstate $r"
-            if ($st -match "STATE:[^:]+:(\w+)") { $state = $Matches[1] }
-            $looksBad = $out -match "Couldn't start|Failed to start|error"
-            if ($state -eq 'started' -or ($null -eq $state -and -not $looksBad)) {
-                Write-Host "   restarted $r" -ForegroundColor Green
-                Write-Log "ok $r"
-            } else {
-                $failed += $r
-                Write-Host "   FAILED to start $r (state: $state)" -ForegroundColor Red
-                if ($out) { Write-Host "      $out" -ForegroundColor Red }
-                Write-Log "FAILED $r state=$state $out"
-            }
+        # wait for the server's answer
+        $result = $null
+        $deadline = (Get-Date).AddSeconds($countdown + 30 + 3 * $live.Count)
+        while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 1
+            $r = Read-KV (Join-Path $Ops 'result.txt')
+            if ($r['id'] -eq $id -and $r['state'] -eq 'done') { $result = $r; break }
+            if ($r['id'] -eq $id) { Write-Host -NoNewline '.' }
         }
-        [void](Send-Rcon 'mars_update done')
-
-        if ($failed.Count -gt 0) {
-            Write-Host "`nSOME SCRIPTS DID NOT START: $($failed -join ', ')" -ForegroundColor Red
-            Write-Host 'Send a screenshot of this window AND of the server window to the developer.' -ForegroundColor Red
+        Write-Host ''
+        if (-not $result) {
+            Write-Host '   The server did not answer in time - check the server window.' -ForegroundColor Red
+            Write-Log "FAILED: no answer for request $id"
         } else {
-            Write-Host "`nDone - players stay connected. If something looks strange in game, reconnect to the server." -ForegroundColor Green
+            $failed = @()
+            foreach ($n in ($result['ok'] -split ',' | Where-Object { $_ })) { Write-Host "   restarted $n" -ForegroundColor Green; Write-Log "ok $n" }
+            foreach ($n in ($result['stopped'] -split ',' | Where-Object { $_ })) { Write-Host "   stopped $n (it was removed)" -ForegroundColor Yellow; Write-Log "stopped $n (removed)" }
+            foreach ($n in ($result['failed'] -split ',' | Where-Object { $_ })) {
+                $failed += $n
+                $name, $state = $n -split ':'
+                Write-Host "   FAILED to start $name (state: $state)" -ForegroundColor Red
+                Write-Log "FAILED $name state=$state"
+            }
+            if ($result['error']) { Write-Host "   ERROR: $($result['error'])" -ForegroundColor Red; Write-Log "ERROR $($result['error'])"; $failed += 'error' }
+            if ($failed.Count -gt 0) {
+                Write-Host "`nSOME SCRIPTS DID NOT START. Send a screenshot of this window AND of the server window to the developer." -ForegroundColor Red
+            } else {
+                Write-Host "`nDone - players stay connected. If something looks strange in game, reconnect to the server." -ForegroundColor Green
+            }
         }
     }
 }

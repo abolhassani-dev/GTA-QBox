@@ -1,36 +1,91 @@
--- Console-only commands used by tools\hotupdate.ps1 through the remote console (rcon).
--- They are restricted, so players cannot run them.
+-- mars_ops: lets tools\hotupdate.ps1 restart scripts while the server runs.
+-- VMP locks the remote console (rcon_password is read-only), so the update tool
+-- talks to the server through two small files inside this resource folder:
+--   request.txt  (written by hotupdate.ps1)  id / countdown / restart / stop
+--   status.txt   (written here every 3 s)    alive time + players online
+--   result.txt   (written here)              what happened
+-- Needs in server.cfg:  add_ace resource.mars_ops command allow
 
-local function notifyAll(title, text, kind, duration)
-    TriggerClientEvent('ox_lib:notify', -1, {
-        title = title, description = text, type = kind or 'inform',
-        duration = duration or 8000, position = 'top',
-    })
+local RES = GetCurrentResourceName()
+local lastId = nil
+
+local function notifyAll(text, kind, duration)
+    TriggerClientEvent('ox_lib:notify', -1, { title = 'City update', description = text,
+        type = kind or 'inform', duration = duration or 7000, position = 'top' })
 end
 
--- mars_resstate <resource>  ->  STATE:<resource>:<started|stopped|missing|...>
-RegisterCommand('mars_resstate', function(src, args)
-    if src ~= 0 or not args[1] then return end
-    print(('STATE:%s:%s'):format(args[1], GetResourceState(args[1])))
-end, true)
-
--- mars_playercount  ->  PLAYERS:<n>
-RegisterCommand('mars_playercount', function(src)
-    if src ~= 0 then return end
-    print(('PLAYERS:%d'):format(#GetPlayers()))
-end, true)
-
--- mars_update start <seconds> | now | done | failed
-RegisterCommand('mars_update', function(src, args)
-    if src ~= 0 then return end
-    local step = args[1]
-    if step == 'start' then
-        local secs = tonumber(args[2]) or 0
-        notifyAll('City update', ('Some city services will restart in %d seconds. Finish what you are doing (selling, crafting, menus).'):format(secs), 'warning', math.max(6000, secs * 1000))
-    elseif step == 'now' then
-        notifyAll('City update', 'Restarting services now – things may disappear for a few seconds.', 'inform', 6000)
-    elseif step == 'done' then
-        notifyAll('City update', 'Update finished. Thanks for your patience!', 'success', 6000)
+local function parse(text)
+    local t = {}
+    for line in (text or ''):gmatch('[^\r\n]+') do
+        local k, v = line:match('^%s*([%w_]+)%s*=%s*(.-)%s*$')
+        if k then t[k] = v end
     end
-    print(('UPDATE:%s'):format(step or '?'))
-end, true)
+    return t
+end
+
+local function list(v)
+    local out = {}
+    for name in (v or ''):gmatch('[^,%s]+') do out[#out + 1] = name end
+    return out
+end
+
+local function writeResult(lines)
+    SaveResourceFile(RES, 'result.txt', table.concat(lines, '\n') .. '\n', -1)
+end
+
+local function handle(req)
+    local players = #GetPlayers()
+    local countdown = tonumber(req.countdown) or 0
+    writeResult({ 'id=' .. req.id, 'state=working' })
+    print(('[mars_ops] live update %s: restart=%s stop=%s'):format(req.id, req.restart or '', req.stop or ''))
+
+    if countdown > 0 and players > 0 then
+        notifyAll(('Some city services will restart in %d seconds. Finish what you are doing (selling, crafting, menus).'):format(countdown),
+            'warning', math.max(6000, countdown * 1000))
+        Wait(countdown * 1000)
+    end
+    if players > 0 then notifyAll('Restarting services now – things may disappear for a few seconds.') end
+
+    ExecuteCommand('refresh')
+    Wait(500)
+
+    local ok, failed, stopped = {}, {}, {}
+    for _, name in ipairs(list(req.stop)) do
+        ExecuteCommand('stop ' .. name)
+        stopped[#stopped + 1] = name
+    end
+    for _, name in ipairs(list(req.restart)) do
+        if name ~= RES then
+            ExecuteCommand('ensure ' .. name)
+            Wait(1500)
+            local state = GetResourceState(name)
+            if state == 'started' then ok[#ok + 1] = name else failed[#failed + 1] = name .. ':' .. state end
+        end
+    end
+
+    if players > 0 then notifyAll('Update finished. Thanks for your patience!', 'success') end
+    writeResult({ 'id=' .. req.id, 'state=done', 'players=' .. players,
+        'ok=' .. table.concat(ok, ','), 'failed=' .. table.concat(failed, ','), 'stopped=' .. table.concat(stopped, ',') })
+    print(('[mars_ops] live update %s done. ok=%s failed=%s'):format(req.id, table.concat(ok, ','), table.concat(failed, ',')))
+end
+
+-- ignore a request that was already there when the server started
+CreateThread(function()
+    lastId = parse(LoadResourceFile(RES, 'request.txt')).id
+    while true do
+        local req = parse(LoadResourceFile(RES, 'request.txt'))
+        if req.id and req.id ~= lastId then
+            lastId = req.id
+            local okCall, err = pcall(handle, req)
+            if not okCall then writeResult({ 'id=' .. req.id, 'state=done', 'error=' .. tostring(err) }) end
+        end
+        Wait(1000)
+    end
+end)
+
+CreateThread(function()
+    while true do
+        SaveResourceFile(RES, 'status.txt', ('alive=%d\nplayers=%d\n'):format(os.time(), #GetPlayers()), -1)
+        Wait(3000)
+    end
+end)

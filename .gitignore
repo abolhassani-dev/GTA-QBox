@@ -26,3 +26,4 @@ tmp-install/
 # اسکریپت‌های پولی (لایسنس فروشنده اجازه‌ی انتشار نمی‌دهد) – فقط روی خود سرور می‌مانند
 server-data/resources/[paid]/
 hot-update-settings.txt
+server-data/resources/[[]mars]/mars_ops/*.txt
