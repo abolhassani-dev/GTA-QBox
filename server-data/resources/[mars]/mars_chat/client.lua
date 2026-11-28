@@ -37,11 +37,36 @@ end)
 
 -- ── public chat API (same events as the Cfx chat resource) ──
 
-AddEventHandler('chat:addMessage', function(message)
+local function addMessage(message)
     if type(message) == 'string' then message = { args = { message } } end
+    if type(message) ~= 'table' then return end
+    -- HTML templates (e.g. the Qbox welcome message) are shown as plain text
+    if message.template and not message.args then
+        local text = tostring(message.template):gsub('<[^>]->', ''):gsub('&nbsp;', ' '):gsub('^%s+', ''):gsub('%s+$', '')
+        if text == '' then return end
+        message = { color = message.color, args = { text } }
+    end
     SendNUIMessage({ type = 'message', message = message })
-end)
+end
+
+AddEventHandler('chat:addMessage', addMessage)
 RegisterNetEvent('chat:addMessage')
+
+-- exports used by other resources (qbx_core calls exports.chat:addMessage)
+exports('addMessage', addMessage)
+exports('addSuggestion', function(name, help) TriggerEvent('chat:addSuggestion', name, help) end)
+exports('removeSuggestion', function(name) TriggerEvent('chat:removeSuggestion', name) end)
+exports('clear', function() TriggerEvent('chat:clear') end)
+
+-- also answer as "chat" (this resource replaces it), in case the build does not map exports through "provide"
+for name, fn in pairs({
+    addMessage = addMessage,
+    addSuggestion = function(n, h) TriggerEvent('chat:addSuggestion', n, h) end,
+    removeSuggestion = function(n) TriggerEvent('chat:removeSuggestion', n) end,
+    clear = function() TriggerEvent('chat:clear') end,
+}) do
+    AddEventHandler(('__cfx_export_chat_%s'):format(name), function(setCB) setCB(fn) end)
+end
 
 -- very old API: chatMessage(author, color, text)
 RegisterNetEvent('chatMessage', function(author, color, text)

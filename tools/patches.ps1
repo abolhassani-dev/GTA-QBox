@@ -106,3 +106,13 @@ Edit-File (Join-Path $Res '[qbx]\qbx_adminmenu\client\player.lua') {
     if ($t -match 'mars_give:client:open') { return $t }
     return ($t -replace "(?s)local dialog = lib\.inputDialog\('Give Item'.*?ExecuteCommand\('giveitem '[^\r\n]*", "TriggerEvent('mars_give:client:open', '', selectedPlayer.id, 1)")
 }
+
+# 11. npwd: the phone config lists the "npwd_qbx_garages" app, which is not installed
+#     -> F8 error "Failed to load external app npwd_qbx_garages". Keep only installed apps.
+foreach ($cfg in @((Join-Path $Res '[phone]\npwd\config.json'), (Join-Path $Res '[phone]\qbx_npwd\config.json'))) {
+    Edit-File $cfg {
+        param($t)
+        if ([IO.Directory]::Exists((Join-Path $Res '[phone]\npwd_qbx_garages'))) { return $t }
+        return ($t -replace '"apps"\s*:\s*\[\s*"npwd_qbx_mail"\s*,\s*"npwd_qbx_garages"\s*\]', '"apps": ["npwd_qbx_mail"]')
+    }
+}
