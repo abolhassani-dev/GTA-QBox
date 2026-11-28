@@ -136,12 +136,16 @@ if ($restart.Count -gt 0) {
     if ($restart.Contains('mars_ops')) { [void]$restart.Remove('mars_ops'); $restart.Insert(0, 'mars_ops') }
     Write-Host "`nScripts to restart live: $($restart -join ', ')" -ForegroundColor Cyan
     $ok = $false
+    $reply = $null
     if ($pw) {
         $reply = Send-Rcon 'refresh'
         $ok = $null -ne $reply -and $reply -notmatch 'Invalid password|rcon_password'
     }
     if (-not $ok) {
         Write-Host '   The live update could not reach the server - NOTHING was restarted.' -ForegroundColor Red
+        if (-not $pw) { Write-Host '   Reason: no rcon_password in server-data\secrets.cfg' -ForegroundColor Red }
+        elseif ($null -eq $reply) { Write-Host '   Reason: the server did not answer (not running, or remote console disabled)' -ForegroundColor Red }
+        else { Write-Host ('   Reason: server answered: ' + $reply) -ForegroundColor Red }
         Write-Host '   Close the server window and run start.bat once (this turns the live update on).'
         Write-Host '   After that, hot-update.bat works without restarts.'
         Write-Log 'FAILED: could not reach the server (nothing restarted)'
