@@ -210,3 +210,14 @@ Edit-File (Join-Path $Res '[voice]\pma-voice\client\commands.lua') {
     if ($t -match 'mars: proximity key on VMP') { return $t }
     return ([regex]::Replace($t, "if gameVersion == 'fivem' then(\r?\n\s*RegisterKeyMapping\('cycleproximity')", "if gameVersion ~= 'redm' then -- mars: proximity key on VMP`$1", 1))
 }
+
+# 20. pma-voice: same as the radio key - register "Cycle Proximity" under a new name so the
+#     default from voice.cfg (` key) applies to everyone, and ignore old saved keys (F11 = police MDT).
+Edit-File (Join-Path $Res '[voice]\pma-voice\client\commands.lua') {
+    param($t)
+    if ($t -match 'MarsCycleKey') { return $t }
+    $t = [regex]::Replace($t, "RegisterCommand\('cycleproximity', function\(\)(\r?\n)", "RegisterCommand('cycleproximity', function()`$1`tif not MarsCycleKey then return end -- mars: only through mars_cycleproximity`$1", 1)
+    $t = $t.Replace("RegisterKeyMapping('cycleproximity', 'Cycle Proximity', 'keyboard', GetConvar('voice_defaultCycle', 'F11'))",
+        "RegisterCommand('mars_cycleproximity', function() MarsCycleKey = true; ExecuteCommand('cycleproximity'); SetTimeout(500, function() MarsCycleKey = false end) end, false)`r`n`tRegisterKeyMapping('mars_cycleproximity', 'Cycle Proximity', 'keyboard', GetConvar('voice_defaultCycle', 'F11'))")
+    return $t
+}
