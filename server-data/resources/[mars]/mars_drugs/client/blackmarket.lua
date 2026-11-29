@@ -33,7 +33,11 @@ end
 
 local function openDealer()
     local data = lib.callback.await('mars_drugs:server:bmList', false)
-    if not data then return notify(false, 'The dealer is not here.') end
+    -- closed, or police around: he acts like a normal guy (nothing tells a cop he is the dealer)
+    if not data or data.refuse then
+        local lines = { '"What? I am just having a smoke."', '"Do I know you? Move along."', '"Not tonight, man."' }
+        return lib.notify({ title = 'Stranger', description = lines[math.random(#lines)], type = 'inform' })
+    end
     local options = {}
     if data.discount > 0 then
         options[#options + 1] = { title = ('Street reputation discount: -%d%%'):format(data.discount), icon = 'fa-solid fa-star', readOnly = true }
@@ -83,7 +87,7 @@ RegisterNetEvent('mars_drugs:client:bmShow', function(c)
     TaskStartScenarioInPlace(dealer, 'WORLD_HUMAN_SMOKING', 0, true)
     SetModelAsNoLongerNeeded(model)
     exports.ox_target:addLocalEntity(dealer, {
-        { name = 'mars_bm_talk', icon = 'fa-solid fa-user-secret', label = 'Talk to the dealer', onSelect = openDealer },
+        { name = 'mars_bm_talk', icon = 'fa-solid fa-comment', label = 'Talk', onSelect = openDealer },
     })
 
     -- burning barrel next to him: the only sign you can see from far away

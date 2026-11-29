@@ -98,7 +98,9 @@ CreateThread(function()
     while true do
         Wait(2000)
         if state.spot then
-            if os.time() - state.rotatedAt >= BM.rotateHours * 3600 then rotate('schedule') end
+            -- the daily move waits until nobody is watching (at most 1 extra hour)
+            local due = os.time() - state.rotatedAt >= BM.rotateHours * 3600
+            if due and (next(shown) == nil or os.time() - state.rotatedAt >= (BM.rotateHours + 1) * 3600) then rotate('schedule') end
 
             local c = spotCoords(state.spot)
             local open = isOpen()
@@ -108,7 +110,8 @@ CreateThread(function()
                     local src = tonumber(id)
                     local d = #(GetEntityCoords(GetPlayerPed(src)) - c.xyz)
                     if open and d < BM.policeRadius and MarsDrugs.isPolice(src) then spooked = true end
-                    local should = open and d < BM.showDistance
+                    -- at closing time he stays for players who can already see him, until they leave
+                    local should = d < BM.showDistance and (open or shown[src])
                     if should and not shown[src] then
                         shown[src] = true
                         TriggerClientEvent('mars_drugs:client:bmShow', src, c)
@@ -117,9 +120,16 @@ CreateThread(function()
                         TriggerClientEvent('mars_drugs:client:bmHide', src)
                     end
                 end
+                -- police close: the dealer does NOT vanish in front of anyone (that gave him away).
+                -- He acts like a normal guy and refuses to sell; he moves to a new spot later,
+                -- when no player is close enough to see him go.
                 if spooked then
-                    for src in pairs(shown) do notify(src, 'The dealer saw the police and disappeared.', 'error') end
-                    rotate('police nearby')
+                    state.spookedUntil = os.time() + BM.spookMinutes * 60
+                    state.mustMove = true
+                end
+                if state.mustMove and not spooked and next(shown) == nil then
+                    state.mustMove = false
+                    rotate('police were nearby')
                 end
             end
             GlobalState.marsInformantOpen = open
@@ -159,6 +169,8 @@ local function dealerItems(src)
     return list, discount
 end
 
+local function spookedNow() return (state.spookedUntil or 0) > os.time() end
+
 local function nearDealer(src)
     local c = spotCoords(state.spot)
     return c and isOpen() and #(GetEntityCoords(GetPlayerPed(src)) - c.xyz) < 5.0
@@ -166,12 +178,14 @@ end
 
 lib.callback.register('mars_drugs:server:bmList', function(src)
     if not nearDealer(src) then return nil end
+    if spookedNow() or MarsDrugs.isPolice(src) then return { refuse = true } end
     local list, discount = dealerItems(src)
     return { items = list, discount = discount }
 end)
 
 lib.callback.register('mars_drugs:server:bmBuy', function(src, index, amount)
     if not nearDealer(src) then return false, 'The dealer is gone.' end
+    if spookedNow() or MarsDrugs.isPolice(src) then return false, '"Not now. Walk away."' end
     local item = dealerItems(src)[tonumber(index) or 0]
     amount = math.floor(tonumber(amount) or 0)
     if not item or amount < 1 or amount > 50 then return false, 'Invalid amount.' end

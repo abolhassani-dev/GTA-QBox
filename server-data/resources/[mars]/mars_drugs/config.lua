@@ -203,10 +203,11 @@ Config.Selling = {
 Config.Areas = {
     policeRadius = 150.0,
     classes = {
-        uptown   = { label = 'Uptown – safe, cheap',                 priceMult = 0.80, acceptBonus = 10, snatch = 0,  alertMult = 1.0 },
+        -- risk ladder: every step riskier pays clearly more (spec 00-2 section 11, rebalanced after the first test)
+        uptown   = { label = 'Uptown – safe, cheap',                 priceMult = 0.80, acceptBonus = 10, snatch = 0,  alertMult = 0.8 },
         normal   = { label = 'City',                                 priceMult = 1.00, acceptBonus = 0,  snatch = 3,  alertMult = 1.0 },
-        downtown = { label = 'Downtown – risky, pays well',          priceMult = 1.25, acceptBonus = 0,  snatch = 10, alertMult = 0.5 },
-        police   = { label = 'Near the police – very risky, pays the most', priceMult = 1.40, acceptBonus = 0, snatch = 0, alertMult = 1.0, alwaysAlert = 60 },
+        downtown = { label = 'Downtown – risky, pays well',          priceMult = 1.30, acceptBonus = 0,  snatch = 12, alertMult = 0.6 },
+        police   = { label = 'Near the police – very risky, pays the most', priceMult = 1.80, acceptBonus = 0, snatch = 0, alertMult = 1.0, alwaysAlert = 45 },
     },
     zones = {
         ROCKF = 'uptown', RICHM = 'uptown', DELPE = 'uptown', CHIL = 'uptown', WVINE = 'uptown', GOLF = 'uptown', BHAMCA = 'uptown',
@@ -246,7 +247,10 @@ function Config.AreaFor(coords, zone)
     local A = Config.Areas
     for i, p in ipairs(A.police) do
         if #(vec3(coords.x, coords.y, coords.z) - p) <= A.policeRadius then
-            return 'police', A.classes.police, 'police_' .. i
+            -- near the police, but thieves of the neighbourhood are still there (downtown station = snatch risk too)
+            local base = A.classes[A.zones[zone or ''] or 'normal']
+            local c = setmetatable({ snatch = math.max(A.classes.police.snatch or 0, base.snatch or 0) }, { __index = A.classes.police })
+            return 'police', c, 'police_' .. i
         end
     end
     local key = A.zones[zone or ''] or 'normal'
@@ -309,7 +313,8 @@ Config.BlackMarket = {
     openHour = 22, closeHour = 5,      -- in-game hours (22:00 - 05:00)
     rotateHours = 24,                  -- real hours between moves
     noRepeat = 5,                      -- the last N spots are never used again right away
-    policeRadius = 30.0,               -- on-duty police this close = the dealer leaves for another spot
+    policeRadius = 60.0,               -- on-duty police this close = the dealer stops selling (acts normal)
+    spookMinutes = 10,                 -- ...for this long; then he moves when nobody can see it
     showDistance = 120.0,              -- the dealer (and his fire barrel) appear within this distance
     repDiscount = 10,                  -- % cheaper from Street reputation "Hustler" (level 2) up
     weedSeedMult = 1.5,                -- black market weed seeds cost x this (better genetics)

@@ -769,6 +769,16 @@ lib.callback.register('mars_chopshop:admin', function(src, action, arg)
 end)
 
 -- the usable scanner item
-exports.qbx_core:CreateUseableItem(CS.Scanner.item, function(source)
-    TriggerClientEvent('mars_chopshop:client:toggleScanner', source)
+-- (retry: on VMP qbx_core's exports are not always ready when this starts)
+CreateThread(function()
+    for _ = 1, 60 do
+        local ok = pcall(function()
+            exports.qbx_core:CreateUseableItem(CS.Scanner.item, function(source)
+                TriggerClientEvent('mars_chopshop:client:toggleScanner', source)
+            end)
+        end)
+        if ok then return end
+        Wait(1000)
+    end
+    print('^1[mars_chopshop] could not make the scanner usable (qbx_core not ready)^0')
 end)

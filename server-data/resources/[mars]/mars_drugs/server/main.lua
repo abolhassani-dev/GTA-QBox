@@ -683,13 +683,13 @@ lib.callback.register('mars_drugs:server:sell', function(src, zone)
     end
 
     if math.random(100) > Config.Selling.acceptChance + area.acceptBonus + (rep and rep.acceptBonus or 0) then
-        if called then return false, 'The customer refused and called the police!' end
+        if called then return false, 'The customer refused.' end
         local base = Config.Selling.policeAlertChance * area.alertMult
         local chance = heat and heat:AlertChance(src, base) or base
         if math.random(100) <= chance then
             alertPolice(playerCoords(src))
             if heat then heat:Crime(src, 'drug_snitch') end
-            return false, 'The customer refused and called the police!'
+            return false, 'The customer refused.'
         end
         return false, 'The customer refused.'
     end
@@ -700,6 +700,7 @@ lib.callback.register('mars_drugs:server:sell', function(src, zone)
     local amount = math.random(1, math.min(Config.Selling.maxPerDeal, slot.count))
 
     -- snatch and run: the customer grabs the product and runs without paying
+    if snatches[src] and now > snatches[src].expires + 30 then snatches[src] = nil end
     if area.snatch > 0 and math.random(100) <= area.snatch and not snatches[src] then
         local meta = slot.metadata
         if not exports.ox_inventory:RemoveItem(src, slot.name, amount, nil, slot.slot) then return false, 'Sale failed.' end
@@ -722,8 +723,7 @@ lib.callback.register('mars_drugs:server:sell', function(src, zone)
     if heat then heat:Crime(src, 'drug_sale', nil, price) end
     local extra = ''
     if drop >= 10 then extra = (' Too many dealers here: prices are %d%% lower.'):format(drop) end
-    if called then extra = extra .. ' Someone called the police!' end
-    return true, ('Sold %d × %s (%s) for $%d.%s'):format(amount, strain.label, q.label, price, extra)
+    return true, ('Sold %d × %s (%s) for $%d ($%d each).%s'):format(amount, strain.label, q.label, price, math.floor(price / amount + 0.5), extra)
 end)
 
 -- catching a thief: give the product back

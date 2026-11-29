@@ -17,7 +17,9 @@ local function setFlying(entity, on)
     FreezeEntityPosition(entity, on)
     SetEntityInvincible(entity, on)
     SetEntityVisible(entity, not on, false)
+    NetworkSetEntityInvisibleToNetwork(entity, on)   -- others must not see the admin at all
     if entity ~= cache.ped then
+        NetworkSetEntityInvisibleToNetwork(cache.ped, on)
         SetEntityVisible(cache.ped, not on, false)
         SetEntityInvincible(cache.ped, on)
     end
@@ -83,6 +85,34 @@ RegisterCommand('+mars_noclip', function()
 end, false)
 RegisterCommand('-mars_noclip', function() end, false)
 RegisterKeyMapping('+mars_noclip', 'Admin: noclip on/off', 'keyboard', 'F2')
+
+-- every client also hides admins in noclip itself (state bag "marsNoclip"), so the admin
+-- stays invisible even if the game's own visibility sync is late or does not work on VMP
+local hidden = {}
+AddStateBagChangeHandler('marsNoclip', nil, function(bagName, _, value)
+    local ply = GetPlayerFromStateBagName(bagName)
+    if ply == 0 or ply == PlayerId() then return end
+    hidden[GetPlayerServerId(ply)] = value == true or nil
+end)
+CreateThread(function()
+    while true do
+        if next(hidden) then
+            for sid in pairs(hidden) do
+                local ply = GetPlayerFromServerId(sid)
+                if ply ~= -1 then
+                    local ped = GetPlayerPed(ply)
+                    SetEntityLocallyInvisible(ped)
+                    SetEntityNoCollisionEntity(cache.ped, ped, true)
+                    local veh = GetVehiclePedIsIn(ped, false)
+                    if veh ~= 0 and GetPedInVehicleSeat(veh, -1) == ped then SetEntityLocallyInvisible(veh) end
+                end
+            end
+            Wait(0)
+        else
+            Wait(500)
+        end
+    end
+end)
 
 -- the resource stopping always ends noclip (you cannot die while flying: invincible)
 AddEventHandler('onResourceStop', function(name)

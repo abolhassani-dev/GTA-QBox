@@ -725,12 +725,12 @@ return {
 
     -- Tool Master scrapyard + Mars Tablet (T-1)
     ['mars_tablet']          = { label = 'Work Tablet',         weight = 800,   stack = false, description = 'Your job apps. Use it to open.' },
-    ['car_door']             = { label = 'Car Door',            weight = 15000, stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
-    ['car_wheel']            = { label = 'Car Wheel',           weight = 8000,  stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
-    ['car_hood']             = { label = 'Car Hood',            weight = 12000, stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
-    ['car_battery']          = { label = 'Car Battery',         weight = 6000,  stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
-    ['car_engine']           = { label = 'Engine Block',        weight = 30000, stack = true, description = 'A heavy car part. Mechanics and the scrapyard buy it.' },
-    ['catalytic_converter']  = { label = 'Catalytic Converter', weight = 4000,  stack = true, description = 'Worth a lot at the scrapyard: there is platinum inside.' },
+    ['car_door']             = { label = 'Car Door',            weight = 6000, stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
+    ['car_wheel']            = { label = 'Car Wheel',           weight = 4000,  stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
+    ['car_hood']             = { label = 'Car Hood',            weight = 5000, stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
+    ['car_battery']          = { label = 'Car Battery',         weight = 4000,  stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
+    ['car_engine']           = { label = 'Engine Block',        weight = 20000, stack = true, description = 'A heavy car part. Mechanics and the scrapyard buy it.' },
+    ['catalytic_converter']  = { label = 'Catalytic Converter', weight = 3000,  stack = true, description = 'Worth a lot at the scrapyard: there is platinum inside.' },
     ['platinum_dust']        = { label = 'Platinum Dust',       weight = 100,   stack = true, description = 'Precious metal from recycled catalytic converters.' },
     ['mechanic_toolbox']     = { label = 'Mechanic Toolbox',    weight = 5000,  stack = false, description = 'Tools to take car parts off. Wears out after 20 parts.' },
     ['angle_grinder']        = { label = 'Angle Grinder',       weight = 3000,  stack = false, description = 'Cuts through metal. Loud. Wears out after 10 cuts.' },

@@ -1,6 +1,16 @@
 -- Mars Tablet (server): which apps a player may open
-exports.qbx_core:CreateUseableItem(TabletConfig.Item, function(source)
-    TriggerClientEvent('mars_tablet:client:open', source)
+-- on VMP qbx_core's exports are not always ready when this starts: retry for up to 60 s
+CreateThread(function()
+    for _ = 1, 60 do
+        local ok = pcall(function()
+            exports.qbx_core:CreateUseableItem(TabletConfig.Item, function(source)
+                TriggerClientEvent('mars_tablet:client:open', source)
+            end)
+        end)
+        if ok then return end
+        Wait(1000)
+    end
+    print('^1[mars_tablet] could not make the tablet usable (qbx_core not ready)^0')
 end)
 
 lib.callback.register('mars_tablet:server:apps', function(src)

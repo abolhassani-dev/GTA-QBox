@@ -5,7 +5,7 @@ lua54 'yes'
 name 'mars_chopshop'
 author 'Mars Community 2'
 description 'Chop Shop (spec T-2): Fixer contracts, key signal scanner, frequency hack, rotating hidden garage, part stripping.'
-version '1.0.0'
+version '1.0.1'
 
 shared_scripts { '@ox_lib/init.lua', 'config.lua' }
 client_script 'client.lua'

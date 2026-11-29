@@ -5,7 +5,7 @@ lua54 'yes'
 name 'mars_tablet'
 author 'Mars Community 2'
 description 'Mars Tablet: one tablet, an app per job (spec T-1 section 8). First app: Tool Master.'
-version '1.0.0'
+version '1.0.1'
 
 ui_page 'html/index.html'
 files { 'html/index.html', 'html/style.css', 'html/app.js' }

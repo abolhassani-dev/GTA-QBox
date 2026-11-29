@@ -6,6 +6,8 @@ $Data  = Join-Path $Root 'server-data'
 $Arts  = Join-Path $Root 'artifacts'
 $Logs  = Join-Path $Root 'logs'
 New-Item -ItemType Directory -Force -Path $Logs | Out-Null
+# folder for bought scripts/maps (not in git) – server.cfg ensures it
+New-Item -ItemType Directory -Force -Path (Join-Path $Data 'resources\[paid]') | Out-Null
 
 $exe = Get-ChildItem -Path $Arts -Recurse -Include 'FXServer.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $exe) {
