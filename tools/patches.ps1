@@ -221,3 +221,20 @@ Edit-File (Join-Path $Res '[voice]\pma-voice\client\commands.lua') {
         "RegisterCommand('mars_cycleproximity', function() MarsCycleKey = true; ExecuteCommand('cycleproximity'); SetTimeout(500, function() MarsCycleKey = false end) end, false)`r`n`tRegisterKeyMapping('mars_cycleproximity', 'Cycle Proximity', 'keyboard', GetConvar('voice_defaultCycle', 'F11'))")
     return $t
 }
+
+# 21. qbx_ambulancejob: on VMP ox_inventory's exports are not ready yet when this starts
+#     ("No such export RegisterShop"). Retry for up to 60 s instead of failing.
+Edit-File (Join-Path $Res '[qbx-jobs]\qbx_ambulancejob\server\main.lua') {
+    param($t)
+    if ($t -match 'mars: wait for ox_inventory') { return $t }
+    return ([regex]::Replace($t, "registerArmory\(\)(\r?\n)(\s*)registerStashes\(\)",
+        "CreateThread(function() -- mars: wait for ox_inventory (VMP)`$1`$2    for _ = 1, 60 do`$1`$2        if pcall(registerArmory) then break end`$1`$2        Wait(1000)`$1`$2    end`$1`$2    registerStashes()`$1`$2end)", 1))
+}
+
+# 22. qbx_prison: same problem for the prison canteen shop
+Edit-File (Join-Path $Res '[qbx]\qbx_prison\server\main.lua') {
+    param($t)
+    if ($t -match 'mars: wait for ox_inventory') { return $t }
+    return ([regex]::Replace($t, "(?s)exports\.ox_inventory:RegisterShop\('Canteen', \{(.*?)(\r?\n)\}\)",
+        "CreateThread(function() -- mars: wait for ox_inventory (VMP)`$2    for _ = 1, 60 do`$2        if pcall(function() exports.ox_inventory:RegisterShop('Canteen', {`$1`$2        }) end) then return end`$2        Wait(1000)`$2    end`$2    print('^1[qbx_prison] could not register the canteen shop^0')`$2end)", 1))
+}
