@@ -877,6 +877,16 @@ lib.addCommand('drugkit', { help = 'Mars drugs: give test items', restricted = '
     notify(src, 'Test items given.', 'success')
 end)
 
+-- ready-made product for testing the selling areas and the lab (phase C)
+lib.addCommand('drugsellkit', { help = 'Mars drugs: give packed product to test selling', restricted = 'group.admin' }, function(src)
+    local cat = Config.Categories.weed
+    local meta = Config.ProductMeta('og_kush', 'medium')
+    exports.ox_inventory:AddItem(src, cat.product, 30, meta)
+    exports.ox_inventory:AddItem(src, cat.harvest, 10, meta)
+    exports.ox_inventory:AddItem(src, 'empty_weed_bag', 10)
+    notify(src, '30 bags of OG Kush and 10 wet buds given.', 'success')
+end)
+
 lib.addCommand('druggrow', { help = 'Mars drugs: fully grow plants near you', restricted = 'group.admin' }, function(src)
     local n = 0
     for _, p in pairs(plants) do

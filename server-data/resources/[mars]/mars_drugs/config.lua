@@ -184,6 +184,7 @@ Config.Shop = {
         { name = 'weed_nutrition', price = 60 },
         { name = 'empty_weed_bag', price = 5 },
         { name = 'rolling_paper',  price = 3 },
+        { name = 'mars_grow_lamp', price = 250 },
     },
 }
 
