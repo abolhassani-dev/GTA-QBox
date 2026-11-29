@@ -609,6 +609,11 @@ local function sellableItems()
 end
 
 local function alertPolice(coords)
+    -- one alert style for every script: mars_heat sends it (on-duty police only)
+    if GetResourceState('mars_heat') == 'started' then
+        exports.mars_heat:PoliceAlert(coords, 'Drug deal', 'A citizen reported a drug deal.', 80.0)
+        return
+    end
     for _, playerId in ipairs(GetPlayers()) do
         local id = tonumber(playerId)
         if isPolice(id) then TriggerClientEvent('mars_drugs:client:policeAlert', id, coords) end
@@ -714,7 +719,7 @@ lib.callback.register('mars_drugs:server:sell', function(src, zone)
     if not exports.ox_inventory:RemoveItem(src, slot.name, amount, nil, slot.slot) then return false, 'Sale failed.' end
     getPlayer(src).Functions.AddMoney('cash', price, 'mars-drugs-sale')
     satAdd(satKey)
-    if heat then heat:Crime(src, 'drug_sale') end
+    if heat then heat:Crime(src, 'drug_sale', nil, price) end
     local extra = ''
     if drop >= 10 then extra = (' Too many dealers here: prices are %d%% lower.'):format(drop) end
     if called then extra = extra .. ' Someone called the police!' end
@@ -756,7 +761,7 @@ labRisk = function(src)
         heat:PoliceAlert(vec3(c.x + math.random(-60, 60), c.y + math.random(-60, 60), c.z), 'Suspicious smell',
             'Neighbours report a strange chemical smell in this area.', Config.LabRisk.radius)
     else
-        alertPolice(c)
+        alertPolice(c.xyz)
     end
     TriggerClientEvent('ox_lib:notify', src, { title = 'Mars', description = 'Someone noticed the smell coming from the lab...', type = 'warning' })
 end

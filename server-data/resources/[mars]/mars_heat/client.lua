@@ -1,43 +1,18 @@
--- mars_heat client: HUD, crime detection, /rep menu, police alerts, /heatadmin
-
-local hudOn = GetResourceKvpInt('mars_heat_hud_off') ~= 1
+-- mars_heat client: crime detection, /rep menu, police alerts, /heatadmin
+-- Players never see their heat number (only a vague feeling). Admins see it in /heatadmin.
 
 local function isPolice()
     local data = exports.qbx_core:GetPlayerData()
-    return data and data.job and data.job.type == Config.Police.jobType
+    return data and data.job and data.job.type == Config.Police.jobType and data.job.onduty
 end
 
--- ─────────────────────────────────────────────────────────────
--- HUD
--- ─────────────────────────────────────────────────────────────
-local function pushHud()
-    local heat = LocalPlayer.state.marsHeat or 0
-    local tier = Config.TierFor(heat)
-    SendNUIMessage({ action = 'heat', show = hudOn and heat >= 1, heat = heat, max = Config.MaxHeat,
-                     label = tier.label, color = tier.color })
-end
-
-AddStateBagChangeHandler('marsHeat', ('player:%s'):format(cache.serverId), function()
-    Wait(0); pushHud()
-end)
-
-CreateThread(function() Wait(2000); pushHud() end)
-
-RegisterCommand('heathud', function()
-    hudOn = not hudOn
-    SetResourceKvpInt('mars_heat_hud_off', hudOn and 0 or 1)
-    pushHud()
-    lib.notify({ title = 'Street', description = hudOn and 'Heat meter shown.' or 'Heat meter hidden.' })
-end, false)
-
-RegisterNetEvent('mars_heat:client:tier', function(index, up)
-    local t = Config.Tiers[index]
-    lib.notify({
-        title = up and 'Heat rising' or 'Heat cooling down',
-        description = up and ('The police are getting interested. You are now: %s'):format(t.label)
-                          or ('Things are calming down. You are now: %s'):format(t.label),
-        type = up and 'warning' or 'success', duration = 6000,
-    })
+-- heat level changed: a vague feeling, never a number or a level name
+RegisterNetEvent('mars_heat:client:mood', function(index, up)
+    local text
+    if up then text = Config.Moods[index] and Config.Moods[index].up
+    else text = index == 1 and Config.MoodClean or Config.MoodCalmer end
+    if not text then return end
+    lib.notify({ title = 'Street', description = text, type = up and 'warning' or 'inform', duration = 7000 })
 end)
 
 -- ─────────────────────────────────────────────────────────────
@@ -51,9 +26,31 @@ local function report(key)
     local c = Config.Crimes[key]
     local now = GetGameTimer()
     if last[key] and now - last[key] < (c.cooldown or 10) * 1000 then return end
+    if c.policeWork and isPolice() then return end   -- on-duty police doing their job
     last[key] = now
-    if isPolice() then return end
     TriggerServerEvent('mars_heat:server:crime', key)
+end
+
+-- shooting is only a crime when someone is around to see or hear it, and never at a gun range
+local function atGunRange(pos)
+    for _, r in ipairs(Config.GunRanges) do
+        if #(pos - r.coords) <= r.radius then return true end
+    end
+end
+
+local function hasWitness(pos)
+    for _, ped in ipairs(GetGamePool('CPed')) do
+        if ped ~= cache.ped and IsPedHuman(ped) and not IsPedDeadOrDying(ped, true)
+            and #(GetEntityCoords(ped) - pos) <= Config.WitnessRadius then
+            return true
+        end
+    end
+end
+
+local function shotFired()
+    local pos = GetEntityCoords(cache.ped)
+    if atGunRange(pos) or not hasWitness(pos) then return end
+    report('shooting')
 end
 
 CreateThread(function()
@@ -62,7 +59,7 @@ CreateThread(function()
         local sleep = 500
         if IsPedArmed(ped, 4) then
             sleep = 0
-            if IsPedShooting(ped) and not ignored[GetSelectedPedWeapon(ped)] then report('shooting') end
+            if IsPedShooting(ped) and not ignored[GetSelectedPedWeapon(ped)] then shotFired() end
         end
         if IsPedJacking(ped) then report('carjack') end
         Wait(sleep)
@@ -98,17 +95,11 @@ end)
 local function openProfile()
     local data = lib.callback.await('mars_heat:server:profile', false)
     if not data then return lib.notify({ title = 'Street', description = 'Your character is not loaded yet.', type = 'error' }) end
-    local tier, tierIndex = Config.TierFor(data.heat)
-    local mins = Config.DecayPerMinute > 0 and math.ceil(data.heat / Config.DecayPerMinute) or 0
+    local mood = Config.Moods[data.mood] or Config.Moods[1]
     local options = {
         {
-            title = ('Heat: %s  (%d / %d)'):format(tier.label, math.floor(data.heat), Config.MaxHeat),
-            description = data.police and 'Police officers never gain heat.'
-                or (data.heat >= 1 and ('Cools down fully in about %d min. Higher heat = police get called more often.'):format(mins)
-                    or 'The police know nothing about you.'),
-            icon = 'fa-solid fa-fire', iconColor = tier.color,
-            progress = math.floor(data.heat / Config.MaxHeat * 100),
-            colorScheme = tierIndex >= 4 and 'red' or tierIndex >= 3 and 'orange' or tierIndex >= 2 and 'yellow' or 'green',
+            title = 'On the street', icon = 'fa-solid fa-eye',
+            description = data.police and 'You are on duty. Police work does not make you suspicious.' or mood.feel,
             readOnly = true,
         },
     }
@@ -136,12 +127,8 @@ local function openProfile()
     end
     options[#options + 1] = {
         title = 'How do I get reputation?', icon = 'fa-solid fa-circle-question',
-        description = 'Selling drugs raises Drugs and Street rep. Selling goods at the pawn shop raises Street rep. Every crime also raises your heat.',
+        description = 'Selling drugs raises Drugs and Street rep: bigger deals, more rep. Selling goods worth $4000+ at the pawn shop raises Street rep. Every crime also makes the police more interested in you.',
         readOnly = true,
-    }
-    options[#options + 1] = {
-        title = hudOn and 'Hide heat meter' or 'Show heat meter', icon = 'fa-solid fa-eye',
-        onSelect = function() ExecuteCommand('heathud'); openProfile() end,
     }
     lib.registerContext({ id = 'mars_heat_profile', title = 'Street profile', options = options })
     lib.showContext('mars_heat_profile')
@@ -149,9 +136,8 @@ end
 
 RegisterCommand('rep', openProfile, false)
 RegisterCommand('heat', openProfile, false)
-TriggerEvent('chat:addSuggestion', '/rep', 'Your heat and criminal reputation')
-TriggerEvent('chat:addSuggestion', '/heat', 'Your heat and criminal reputation')
-TriggerEvent('chat:addSuggestion', '/heathud', 'Show / hide the heat meter')
+TriggerEvent('chat:addSuggestion', '/rep', 'Your criminal reputation')
+TriggerEvent('chat:addSuggestion', '/heat', 'Your criminal reputation')
 
 -- ─────────────────────────────────────────────────────────────
 -- settings sync

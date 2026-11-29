@@ -49,11 +49,10 @@ local function save(src)
         { d.cid, d.heat, json.encode(d.rep), os.time() })
 end
 
--- push heat to the player's state bag (client HUD + police can read it)
+-- the heat number stays on the server: players must not see it (not even with cheats).
+-- Older versions put it in a state bag; clear that once.
 local function publish(src)
-    local d = players[src]
-    if not d then return end
-    Player(src).state:set('marsHeat', round1(d.heat), true)
+    Player(src).state:set('marsHeat', nil, true)
 end
 
 local function load(src)
@@ -68,7 +67,7 @@ local function load(src)
         rep = json.decode(row.rep or '{}') or {}
     end
     for _, c in ipairs(Config.RepCategories) do rep[c.key] = rep[c.key] or 0 end
-    players[src] = { cid = cid, heat = heat, rep = rep, dirty = true }
+    players[src] = { cid = cid, heat = heat, rep = rep, dirty = true, mood = select(2, Config.TierFor(heat)), upAt = {} }
     publish(src)
 end
 
@@ -109,10 +108,19 @@ local function setHeat(src, value, reason)
     d.heat = math.max(0, math.min(Config.MaxHeat, value))
     d.dirty = true
     publish(src)
-    local oldTier, oldIndex = Config.TierFor(before)
-    local newTier, newIndex = Config.TierFor(d.heat)
-    if newIndex ~= oldIndex then
-        TriggerClientEvent('mars_heat:client:tier', src, newIndex, newIndex > oldIndex, reason)
+    -- vague feeling messages, with a margin so the exact border never shows
+    local _, index = Config.TierFor(d.heat)
+    if index > d.mood then
+        local now = os.time()
+        if not d.upAt[index] or now - d.upAt[index] >= Config.MoodRepeatMinutes * 60 then
+            d.upAt[index] = now
+            TriggerClientEvent('mars_heat:client:mood', src, index, true)
+        end
+        d.mood = index
+    elseif index < d.mood and d.heat <= Config.Tiers[d.mood].min - Config.MoodMargin then
+        d.mood = index
+        if index == 1 then d.upAt = {} end           -- fully cooled down: a new rise is news again
+        TriggerClientEvent('mars_heat:client:mood', src, index, false)
     end
     return d.heat
 end
@@ -120,7 +128,6 @@ end
 local function addHeat(src, amount, reason)
     local d = players[src]
     if not d or amount == 0 then return d and d.heat or 0 end
-    if amount > 0 and isPolice(src) then return d.heat end
     return setHeat(src, d.heat + amount, reason)
 end
 
@@ -150,7 +157,7 @@ local function addRep(src, cat, xp)
     local d = players[src]
     if not d or not xp or xp == 0 then return 0 end
     local before = d.rep[cat] or 0
-    d.rep[cat] = math.max(0, before + xp)
+    d.rep[cat] = math.max(0, math.floor((before + xp) * 100 + 0.5) / 100)
     d.dirty = true
     local _, oldIdx = Config.LevelFor(before)
     local level, newIdx = Config.LevelFor(d.rep[cat])
@@ -164,7 +171,7 @@ end
 
 local function repInfo(src, cat)
     local d = players[src]
-    local xp = d and d.rep[cat] or 0
+    local xp = math.floor(d and d.rep[cat] or 0)   -- whole xp for display (stored with decimals)
     local level, index, nextLevel = Config.LevelFor(xp)
     return { xp = xp, level = index, label = level.label, priceMult = level.priceMult,
              acceptBonus = level.acceptBonus, nextXp = nextLevel and nextLevel.xp }
@@ -174,13 +181,20 @@ end
 -- crimes
 -- ─────────────────────────────────────────────────────────────
 -- returns true if a witness called the police
-local function crime(src, key, coords)
+-- value: money made with it ($). Reputation grows with the value, so cheap deals can't be farmed.
+local function crime(src, key, coords, value)
     local c = Config.Crimes[key]
     if not c or not players[src] then return false end
-    if isPolice(src) then return false end
+    if c.policeWork then
+        local cop, onduty = isPolice(src)
+        if cop and onduty then return false end   -- police doing their job
+    end
     coords = coords or GetEntityCoords(GetPlayerPed(src))
     addHeat(src, c.heat or 0, c.label)
-    for cat, xp in pairs(c.rep or {}) do addRep(src, cat, xp) end
+    for cat, r in pairs(c.rep or {}) do
+        local xp = type(r) == 'table' and math.min(r.max, (tonumber(value) or r.per) / r.per) or r
+        addRep(src, cat, xp)
+    end
     local called = (c.alert or 0) > 0 and math.random(100) <= alertChance(src, c.alert)
     if called then policeAlert(coords, c.label, 'A witness called 911.') end
     return called
@@ -207,8 +221,17 @@ CreateThread(function()
         local sight = sinceSighting >= Config.Police.sightingEveryMinutes
         if sight then sinceSighting = 0 end
         for src, d in pairs(players) do
-            if d.heat > 0 then setHeat(src, d.heat - Config.DecayPerMinute) end
-            if sight and d.heat >= Config.Police.sightingHeat then
+            local p = getPlayer(src)
+            local meta = p and p.PlayerData.metadata or {}
+            local jailed = (tonumber(meta.injail) or 0) > 0
+            if jailed and d.heat > 0 then
+                setHeat(src, 0, 'served time')         -- paid for it: clean start after prison
+            elseif d.heat > 0 then
+                setHeat(src, d.heat - Config.DecayPerMinute)
+            end
+            -- no sightings while inside a house/apartment, in prison, or down
+            local hidden = jailed or meta.isdead or meta.inlaststand or GetPlayerRoutingBucket(src) ~= 0
+            if sight and not hidden and d.heat >= Config.Police.sightingHeat then
                 policeAlert(GetEntityCoords(GetPlayerPed(src)), 'Suspect sighted',
                     ('A wanted person (%s) was seen in this area.'):format(Config.TierFor(d.heat).label),
                     Config.Police.sightingRadius)
@@ -231,7 +254,9 @@ lib.callback.register('mars_heat:server:profile', function(src)
         info.key, info.name, info.icon = c.key, c.label, c.icon
         rep[#rep + 1] = info
     end
-    return { heat = round1(d.heat), rep = rep, police = isPolice(src) == true }
+    local cop, onduty = isPolice(src)
+    -- no heat number: only the feeling of the current (announced) level
+    return { mood = d.mood, rep = rep, police = cop == true and onduty == true }
 end)
 
 -- ─────────────────────────────────────────────────────────────
@@ -248,7 +273,7 @@ lib.callback.register('mars_heat:admin:players', function(src)
         local p = getPlayer(id)
         local name = p and ('%s %s'):format(p.PlayerData.charinfo.firstname, p.PlayerData.charinfo.lastname) or GetPlayerName(id)
         local rep = {}
-        for _, c in ipairs(Config.RepCategories) do rep[#rep + 1] = { key = c.key, name = c.label, xp = d.rep[c.key] or 0 } end
+        for _, c in ipairs(Config.RepCategories) do rep[#rep + 1] = { key = c.key, name = c.label, xp = math.floor(d.rep[c.key] or 0) } end
         list[#list + 1] = { id = id, name = name, heat = round1(d.heat), rep = rep }
     end
     table.sort(list, function(a, b) return a.heat > b.heat end)
@@ -260,7 +285,7 @@ lib.callback.register('mars_heat:admin:setHeat', function(src, target, value)
     target, value = tonumber(target), tonumber(value)
     if not players[target] or not value then return false, 'Player not found.' end
     setHeat(target, value, 'admin')
-    return true, ('Heat set to %d.'):format(value)
+    return true, ('Heat set to %d.'):format(math.floor(value))
 end)
 
 lib.callback.register('mars_heat:admin:setRep', function(src, target, cat, xp)
@@ -305,13 +330,13 @@ lib.callback.register('mars_heat:server:settings', function() return overrides e
 
 lib.addCommand('heatkit', { help = 'Mars heat: test – add 25 heat to yourself', restricted = 'group.admin' }, function(src)
     addHeat(src, 25, 'test')
-    notify(src, ('Heat is now %d.'):format(players[src] and players[src].heat or 0))
+    notify(src, ('(admin) Heat is now %d.'):format(players[src] and math.floor(players[src].heat) or 0))
 end)
 
 -- ─────────────────────────────────────────────────────────────
 -- exports for other scripts
 -- ─────────────────────────────────────────────────────────────
-exports('Crime', crime)                                   -- Crime(src, 'drug_sale' [, coords]) -> police called?
+exports('Crime', crime)                                   -- Crime(src, 'drug_sale' [, coords] [, value $]) -> police called?
 exports('AddHeat', addHeat)                               -- AddHeat(src, amount, reason)
 exports('SetHeat', setHeat)
 exports('GetHeat', function(src) return players[src] and players[src].heat or 0 end)

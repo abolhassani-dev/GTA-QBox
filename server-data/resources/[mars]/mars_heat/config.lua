@@ -21,14 +21,39 @@ Config.AlertBonusPerHeat = 0.4
 
 -- crimes: heat added, reputation xp, chance (%) a witness calls the police
 -- client = true -> detected by the game itself (shooting, killing, carjacking)
+-- rep = { category = { per = $ of the deal for 1 xp, max = xp cap per deal } }
+-- policeWork = true -> on-duty police doing their job get no heat for it
 Config.Crimes = {
-    drug_sale    = { label = 'Drug deal',            heat = 3,  alert = 0,  rep = { drugs = 6, street = 1 } },
+    drug_sale    = { label = 'Drug deal',            heat = 3,  alert = 0,  rep = { drugs = { per = 30, max = 10 }, street = { per = 150, max = 3 } } },
     drug_snitch  = { label = 'Drug deal reported',   heat = 8,  alert = 0 },
-    fence        = { label = 'Selling stolen goods', heat = 2,  alert = 0,  rep = { street = 2 } },
-    shooting     = { label = 'Shots fired',          heat = 4,  alert = 35, client = true, cooldown = 15 },
-    npc_kill     = { label = 'Murder',               heat = 15, alert = 60, client = true, cooldown = 5 },
-    carjack      = { label = 'Carjacking',           heat = 10, alert = 45, client = true, cooldown = 20 },
+    fence        = { label = 'Selling stolen goods', heat = 2,  alert = 0,  rep = { street = { per = 1000, max = 8 } } },
+    shooting     = { label = 'Shots fired',          heat = 4,  alert = 35, client = true, cooldown = 15, policeWork = true },
+    npc_kill     = { label = 'Murder',               heat = 15, alert = 60, client = true, cooldown = 5,  policeWork = true },
+    carjack      = { label = 'Carjacking',           heat = 10, alert = 45, client = true, cooldown = 20, policeWork = true },
 }
+
+-- shooting only counts when someone can see or hear it
+Config.WitnessRadius = 40.0
+-- Ammu-Nation shooting ranges: shooting there is never a crime
+Config.GunRanges = {
+    { coords = vec3(13.0, -1097.5, 29.8),  radius = 25.0 },  -- Pillbox Hill
+    { coords = vec3(821.5, -2163.5, 29.6), radius = 25.0 },  -- Cypress Flats
+}
+
+-- players never see their heat number. They only get a vague feeling when it changes.
+-- moodMargin: "calmer" only after heat drops this far below the level (no message spam on the border)
+-- moodRepeatMinutes: the same "rising" message at most once in this time
+Config.MoodMargin = 5
+Config.MoodRepeatMinutes = 10
+Config.Moods = {   -- one per tier, same order as Config.Tiers
+    { up = nil,                                                   feel = 'Nobody seems to care about you.' },
+    { up = 'People on the street are starting to recognize you.',  feel = 'Some people on the street seem to know your face.' },
+    { up = 'You feel eyes on you. Maybe slow down.',               feel = 'You feel eyes on you.' },
+    { up = 'Word is the cops are asking about you.',               feel = 'Word is the cops are asking about you.' },
+    { up = 'Your name is everywhere. The cops want you badly.',    feel = 'Your name is everywhere. The cops want you badly.' },
+}
+Config.MoodCalmer = 'Things seem calmer around you.'
+Config.MoodClean  = 'Nobody seems to care about you anymore.'
 
 -- weapons that never count as shooting
 Config.IgnoreWeapons = {

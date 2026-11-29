@@ -90,6 +90,11 @@ end
 
 local function alertPolice(src)
     local c = GetEntityCoords(GetPlayerPed(src))
+    -- one alert style for every script: mars_heat sends it (on-duty police only)
+    if GetResourceState('mars_heat') == 'started' then
+        exports.mars_heat:PoliceAlert(c, 'Pawn shop', 'Someone is selling suspicious goods at the pawn shop.')
+        return
+    end
     for _, id in ipairs(GetPlayers()) do
         local p = getPlayer(tonumber(id))
         local job = p and p.PlayerData.job
@@ -286,7 +291,7 @@ lib.callback.register('mars_pawn:server:sell', function(src, name, count, haggle
         -- with mars_heat: selling goods = street rep + a little heat, and hot players get reported more
         local heat = GetResourceState('mars_heat') == 'started' and exports.mars_heat or nil
         local chance = heat and heat:AlertChance(src, Config.Police.chance) or Config.Police.chance
-        if heat then heat:Crime(src, 'fence') end
+        if heat then heat:Crime(src, 'fence', nil, total) end
         if math.random(100) <= chance then alertPolice(src) end
     end
     return { ok = true, ticket = ticket, state = buildState(src) }

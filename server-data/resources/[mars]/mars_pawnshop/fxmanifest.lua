@@ -5,7 +5,7 @@ lua54 'yes'
 name 'mars_pawnshop'
 author 'Mars Community 2'
 description 'Mars Pawn & Gold: live market prices, haggling, hot items, reputation, buy-back and gold smelting'
-version '1.0.0'
+version '1.0.1'
 
 ui_page 'html/index.html'
 files { 'html/index.html', 'html/style.css', 'html/app.js' }
