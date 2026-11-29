@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mars Tablet – prototype</title>
+<style>
+:root {
+  --bg: #0f1117; --panel: #161a23; --panel2: #1c2130; --line: #262c3d; --text: #e7eaf2; --muted: #8b93a7;
+  --accent: #f59e0b; --accent2: #fbbf24; --green: #22c55e; --red: #ef4444; --blue: #3b82f6; --violet: #8b5cf6;
+  --radius: 14px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: radial-gradient(circle at 30% 20%, #2a3350 0%, #0b0d12 70%); min-height: 100vh; display: grid; place-items: center;
+  font-family: "Segoe UI", Inter, Roboto, Arial, sans-serif; color: var(--text); }
+.device { width: 1240px; height: 780px; background: #05060a; border-radius: 38px; padding: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.6), inset 0 0 0 2px #2a2f3c; position: relative; }
+.device::before { content: ''; position: absolute; top: 50%; left: 7px; width: 6px; height: 6px; border-radius: 50%; background: #1d2230; transform: translateY(-50%); }
+.screen { width: 100%; height: 100%; border-radius: 24px; overflow: hidden; background: var(--bg); display: flex; flex-direction: column; position: relative; }
+
+/* status bar */
+.status { height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; font-size: 12px; color: var(--muted); background: rgba(0,0,0,.25); }
+.status b { color: var(--text); font-weight: 600; }
+.status .right { display: flex; gap: 14px; align-items: center; }
+.batt { width: 22px; height: 11px; border: 1.5px solid var(--muted); border-radius: 3px; position: relative; }
+.batt::after { content: ''; position: absolute; inset: 1.5px; width: 70%; background: var(--green); border-radius: 1px; }
+
+/* home */
+.home { flex: 1; padding: 40px 60px; background: linear-gradient(160deg, #1a2036 0%, #0f1117 60%); display: flex; flex-direction: column; }
+.home h1 { font-size: 30px; font-weight: 600; }
+.home p.sub { color: var(--muted); margin-top: 4px; }
+.apps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 28px; margin-top: 42px; }
+.app { display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+.app .icon { width: 86px; height: 86px; border-radius: 22px; display: grid; place-items: center; box-shadow: 0 10px 24px rgba(0,0,0,.35); transition: transform .15s; }
+.app:hover .icon { transform: translateY(-3px) scale(1.03); }
+.app span { font-size: 13px; }
+.app.locked { opacity: .35; cursor: default; }
+.app.locked:hover .icon { transform: none; }
+.app small { font-size: 11px; color: var(--muted); margin-top: -6px; }
+.dock { margin-top: auto; align-self: center; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); padding: 10px 18px; border-radius: 22px; color: var(--muted); font-size: 12px; }
+.app .icon svg { width: 42px; height: 42px; }
+
+/* app layout */
+.appview { flex: 1; display: none; min-height: 0; }
+.appview.open { display: flex; }
+.side { width: 220px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 16px 12px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.brand .logo { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, var(--accent), #ea580c); display: grid; place-items: center; }
+.brand b { display: block; font-size: 15px; }
+.brand small { color: var(--muted); font-size: 11px; }
+.nav button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; border-radius: 10px; cursor: pointer; text-align: left; }
+.nav button:hover { background: var(--panel2); color: var(--text); }
+.nav button.on { background: rgba(245,158,11,.12); color: var(--accent2); }
+.nav button svg { width: 18px; height: 18px; flex: none; }
+.nav .badge { margin-left: auto; background: var(--red); color: #fff; font-size: 11px; padding: 1px 7px; border-radius: 99px; }
+.me { margin-top: auto; display: flex; gap: 10px; align-items: center; padding: 10px; background: var(--panel2); border-radius: 12px; }
+.me .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--violet); display: grid; place-items: center; font-weight: 700; }
+.me b { font-size: 13px; display: block; }
+.me small { font-size: 11px; color: var(--muted); }
+.homebtn { margin-top: 10px; border: 1px solid var(--line); background: none; color: var(--muted); padding: 8px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 13px; }
+.homebtn:hover { color: var(--text); }
+
+.main { flex: 1; overflow-y: auto; padding: 24px 28px; }
+.main::-webkit-scrollbar { width: 8px; } .main::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+.page { display: none; } .page.on { display: block; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+.head h2 { font-size: 22px; font-weight: 600; }
+.head p { color: var(--muted); font-size: 13px; margin-top: 3px; }
+.pill { font-size: 12px; padding: 5px 10px; border-radius: 99px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+.pill.live { color: var(--green); border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.08); }
+.pill.live::before { content: '●'; margin-right: 6px; }
+
+.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.card .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.card .v { font-size: 26px; font-weight: 700; margin-top: 6px; }
+.card .d { font-size: 12px; margin-top: 4px; color: var(--muted); }
+.up { color: var(--green) !important; } .down { color: var(--red) !important; }
+.grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; margin-top: 14px; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.box h3 { font-size: 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+.box h3 small { color: var(--muted); font-weight: 400; }
+.bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; padding-top: 10px; }
+.bars div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+.bars i { width: 100%; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--accent2), var(--accent)); display: block; }
+.bars span { font-size: 11px; color: var(--muted); }
+.list .row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.list .row:last-child { border-bottom: 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.muted { color: var(--muted); }
+.right { margin-left: auto; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:hover td { background: rgba(255,255,255,.02); }
+.item { display: flex; align-items: center; gap: 10px; }
+.item img { width: 34px; height: 34px; object-fit: contain; background: var(--panel2); border-radius: 8px; padding: 3px; }
+.money { font-variant-numeric: tabular-nums; }
+input.price { width: 92px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); padding: 7px 9px; border-radius: 8px; font: inherit; font-variant-numeric: tabular-nums; }
+input.price:focus { outline: none; border-color: var(--accent); }
+input.price.bad { border-color: var(--red); background: rgba(239,68,68,.08); }
+.hint { font-size: 11px; color: var(--muted); }
+.hint.bad { color: var(--red); }
+.tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+.tabs button { border: 1px solid var(--line); background: var(--panel); color: var(--muted); padding: 7px 14px; border-radius: 99px; cursor: pointer; font: inherit; font-size: 13px; }
+.tabs button.on { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 600; }
+.btn { border: 0; background: var(--accent); color: #1a1205; font: inherit; font-weight: 600; font-size: 13px; padding: 9px 16px; border-radius: 10px; cursor: pointer; }
+.btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+.btn.red { background: rgba(239,68,68,.15); color: #fca5a5; border: 1px solid rgba(239,68,68,.3); }
+.btn.sm { padding: 6px 11px; font-size: 12px; }
+.tag { font-size: 11px; padding: 3px 8px; border-radius: 99px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.tag.g { color: #86efac; border-color: rgba(34,197,94,.3); background: rgba(34,197,94,.08); }
+.tag.o { color: #fcd34d; border-color: rgba(245,158,11,.3); background: rgba(245,158,11,.08); }
+.tag.r { color: #fca5a5; border-color: rgba(239,68,68,.3); background: rgba(239,68,68,.08); }
+.tag.b { color: #93c5fd; border-color: rgba(59,130,246,.3); background: rgba(59,130,246,.08); }
+.orders { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.order { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.order .map { height: 92px; border-radius: 10px; background: linear-gradient(135deg, #1f2a44, #18203a); position: relative; overflow: hidden; }
+.order .map::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(35deg, transparent 0 18px, rgba(255,255,255,.04) 18px 20px), repeating-linear-gradient(-55deg, transparent 0 26px, rgba(255,255,255,.04) 26px 28px); }
+.order .map i { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 6px rgba(245,158,11,.25); }
+.order b { font-size: 15px; }
+.bank { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.balance { background: linear-gradient(135deg, #2b2111, #1a1408); border: 1px solid rgba(245,158,11,.25); border-radius: var(--radius); padding: 22px; }
+.balance .v { font-size: 38px; font-weight: 700; color: var(--accent2); margin: 6px 0; }
+.field { display: flex; gap: 8px; margin-top: 12px; }
+.field input { flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--text); padding: 10px 12px; border-radius: 10px; font: inherit; }
+.note { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(59,130,246,.08); border: 1px solid rgba(59,130,246,.25); color: #bfdbfe; font-size: 13px; display: flex; gap: 10px; }
+.toast { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(30px); opacity: 0; background: #0b1a10; border: 1px solid rgba(34,197,94,.4); color: #bbf7d0; padding: 10px 18px; border-radius: 12px; font-size: 13px; transition: .25s; pointer-events: none; }
+.toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+.rolebar { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); z-index: 5; }
+.rolebar select { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 4px 6px; font: inherit; }
+</style>
+</head>
+<body>
+<div class="device"><div class="screen">
+  <div class="status">
+    <span><b id="clock">14:32</b> &nbsp;·&nbsp; Mars Tablet</span>
+    <div class="right"><span>LS-NET</span><span>87%</span><div class="batt"></div></div>
+  </div>
+
+  <!-- prototype only: see the app as each rank -->
+  <div class="rolebar">Preview as
+    <select id="role"><option value="4">Owner</option><option value="3">Manager</option><option value="2">Worker</option><option value="1">Apprentice</option></select>
+  </div>
+
+  <!-- HOME -->
+  <section class="home" id="home">
+    <h1>Good afternoon, Saeed</h1>
+    <p class="sub">Tool Master · Owner</p>
+    <div class="apps" id="apps"></div>
+    <div class="dock">Apps appear here for the jobs you have. More apps will come with new jobs.</div>
+  </section>
+
+  <!-- TOOL MASTER APP -->
+  <section class="appview" id="tm">
+    <aside class="side">
+      <div class="brand"><div class="logo" data-i="wrench"></div><div><b>Tool Master</b><small>South Side Scrapyard</small></div></div>
+      <nav class="nav" id="nav"></nav>
+      <div class="me"><div class="avatar">S</div><div><b>Saeed Karimi</b><small id="rolename">Owner · On duty</small></div></div>
+      <button class="homebtn" onclick="goHome()">⟵ Home</button>
+    </aside>
+    <div class="main" id="main">
+
+      <!-- DASHBOARD -->
+      <div class="page" data-page="dash">
+        <div class="head"><div><h2>Today</h2><p>Saturday · the yard is open</p></div><span class="pill live">2 staff on duty</span></div>
+        <div class="cards">
+          <div class="card"><div class="k">Sales</div><div class="v money">$8,420</div><div class="d up">▲ 12% vs yesterday</div></div>
+          <div class="card"><div class="k">Bought from players</div><div class="v money">$5,130</div><div class="d">14 deals</div></div>
+          <div class="card"><div class="k">Profit</div><div class="v money up">$2,610</div><div class="d">after $680 commissions</div></div>
+          <div class="card"><div class="k">Account</div><div class="v money">$41,250</div><div class="d">yard money</div></div>
+        </div>
+        <div class="grid2">
+          <div class="box"><h3>Profit this week <small>$ per day</small></h3>
+            <div class="bars" id="bars"></div></div>
+          <div class="box"><h3>Right now</h3>
+            <div class="list">
+              <div class="row"><span class="dot" style="background:var(--accent)"></span>Cars waiting to dismantle<b class="right">4 / 10</b></div>
+              <div class="row"><span class="dot" style="background:var(--blue)"></span>Parts in the recycler<b class="right">3 / 5 slots</b></div>
+              <div class="row"><span class="dot" style="background:var(--violet)"></span>Open pickup orders<b class="right">2</b></div>
+              <div class="row"><span class="dot" style="background:var(--red)"></span>Low stock<b class="right">Repair Kit (3)</b></div>
+              <div class="row"><span class="dot" style="background:var(--green)"></span>Counter<b class="right">Player prices</b></div>
+            </div></div>
+        </div>
+      </div>
+
+      <!-- PRICES -->
+      <div class="page" data-page="prices">
+        <div class="head"><div><h2>Prices</h2><p>What the yard pays players, and what it charges them</p></div><button class="btn" onclick="toast('Prices saved')">Save prices</button></div>
+        <div class="tabs" id="ptabs"><button class="on" data-c="all">All</button><button data-c="car">Scrap cars</button><button data-c="part">Car parts</button><button data-c="mat">Materials</button><button data-c="kit">Kits &amp; tools</button></div>
+        <div class="box" style="padding:6px 10px"><table><thead><tr><th>Item</th><th>We buy at</th><th>We sell at</th><th>Margin</th><th>Limit</th></tr></thead><tbody id="ptable"></tbody></table></div>
+        <div class="note">ⓘ &nbsp;Sell price can never be lower than buy price, and every price has a city limit. This stops anyone from emptying the yard's account.</div>
+      </div>
+
+      <!-- STOCK -->
+      <div class="page" data-page="stock">
+        <div class="head"><div><h2>Stock</h2><p>Everything in the yard's warehouse</p></div><span class="pill">36 types · 1,284 items</span></div>
+        <div class="tabs" id="stabs"><button class="on" data-c="all">All</button><button data-c="part">Car parts</button><button data-c="mat">Materials</button><button data-c="kit">Kits &amp; tools</button></div>
+        <div class="box" style="padding:6px 10px"><table><thead><tr><th>Item</th><th>In stock</th><th>Value</th><th>Action</th></tr></thead><tbody id="stable"></tbody></table></div>
+      </div>
+
+      <!-- WORK -->
+      <div class="page" data-page="work">
+        <div class="head"><div><h2>Workshop</h2><p>Dismantle bay, recycler and workbench</p></div></div>
+        <div class="cards" style="grid-template-columns:repeat(3,1fr)">
+          <div class="card"><div class="k">Dismantle bay</div><div class="v">4 cars</div><div class="d">Sultan · Asea · Bison · Faggio</div></div>
+          <div class="card"><div class="k">Recycler</div><div class="v">3 / 5</div><div class="d">next ready in 0:42</div></div>
+          <div class="card"><div class="k">Workbench</div><div class="v">Ready</div><div class="d">Repair Kit, Advanced Repair Kit</div></div>
+        </div>
+        <div class="box" style="margin-top:14px"><h3>Recycler queue <small>parts → materials</small></h3>
+          <table><thead><tr><th>Part</th><th>Gives</th><th>By</th><th>Status</th></tr></thead><tbody>
+            <tr><td><div class="item"><img src="../../../tools/item-images/car_door.png">Car Door</div></td><td class="muted">6 Scrap Metal · 2 Glass · 1 Plastic</td><td>Ali</td><td><span class="tag g">Ready</span></td></tr>
+            <tr><td><div class="item"><img src="../../../tools/item-images/car_battery.png">Car Battery</div></td><td class="muted">2 Copper · 2 Plastic</td><td>Ali</td><td><span class="tag o">0:42</span></td></tr>
+            <tr><td><div class="item"><img src="../../../tools/item-images/catalytic_converter.png">Catalytic Converter</div></td><td class="muted">3 Steel · 1 Platinum Dust</td><td>Saeed</td><td><span class="tag o">1:30</span></td></tr>
+          </tbody></table>
+          <p class="hint" style="margin-top:10px">Work happens at the machines in the yard. This screen only shows what is going on.</p>
+        </div>
+      </div>
+
+      <!-- ORDERS -->
+      <div class="page" data-page="orders">
+        <div class="head"><div><h2>Pickup orders</h2><p>Junk cars waiting for the flatbed</p></div><span class="pill">Next order in 6:20</span></div>
+        <div class="orders" id="orders"></div>
+      </div>
+
+      <!-- STAFF -->
+      <div class="page" data-page="staff">
+        <div class="head"><div><h2>Staff</h2><p>Hire, promote and pay your people</p></div><button class="btn" onclick="toast('Hire: pick a player standing near you')">+ Hire nearby player</button></div>
+        <div class="box" style="padding:6px 10px"><table><thead><tr><th>Name</th><th>Rank</th><th>Status</th><th>Today</th><th></th></tr></thead><tbody id="staff"></tbody></table></div>
+        <div class="box" style="margin-top:14px"><h3>Commission <small>paid from the yard account</small></h3>
+          <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
+            <label class="muted">Per dismantled car &nbsp;<input class="price" value="40"></label>
+            <label class="muted">Per pickup order &nbsp;<input class="price" value="60"></label>
+            <button class="btn ghost sm" onclick="toast('Commission saved')">Save</button></div></div>
+      </div>
+
+      <!-- BANK -->
+      <div class="page" data-page="bank">
+        <div class="head"><div><h2>Bank</h2><p>The yard's own account, separate from yours</p></div></div>
+        <div class="bank">
+          <div class="balance"><div class="k muted">Yard account</div><div class="v money">$41,250</div><div class="muted" style="font-size:13px">Pays players and commissions. Sales go in here.</div>
+            <div class="field"><input placeholder="Amount"><button class="btn" onclick="toast('Deposited')">Deposit</button><button class="btn ghost" onclick="toast('Withdrawn')">Withdraw</button></div></div>
+          <div class="box"><h3>Last 7 days</h3><div class="list">
+            <div class="row">Sales<b class="right up money">+$51,880</b></div>
+            <div class="row">Bought from players<b class="right down money">−$33,410</b></div>
+            <div class="row">Commissions<b class="right down money">−$4,120</b></div>
+            <div class="row">Flatbed repairs<b class="right down money">−$500</b></div>
+            <div class="row"><b>Profit</b><b class="right up money">+$13,850</b></div></div></div>
+        </div>
+        <div class="note">ⓘ &nbsp;If the account is empty the yard can't buy anything from players. Keep some money in it.</div>
+      </div>
+
+      <!-- LOG -->
+      <div class="page" data-page="log">
+        <div class="head"><div><h2>Activity</h2><p>Last 50 deals and actions</p></div></div>
+        <div class="box" style="padding:6px 10px"><table><thead><tr><th>Time</th><th>Who</th><th>What</th><th>Money</th></tr></thead><tbody id="log"></tbody></table></div>
+      </div>
+
+    </div>
+  </section>
+  <div class="toast" id="toast"></div>
+</div></div>
+
+<script>
+// missing item pictures show a neutral box instead of a broken image
+document.addEventListener('error', e => { if (e.target.tagName === 'IMG' && !e.target.dataset.f) { e.target.dataset.f = 1; e.target.src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%238b93a7" stroke-width="1.6"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>').replace('%2523','%23'); } }, true);
+const IMG = '../../../tools/item-images/';
+const icons = {
+  wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="#1a1205" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>',
+  dash: '<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>',
+  tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  truck: '<path d="M1 3h15v13H1zM16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  bank: '<path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+};
+const svg = (k, c='currentColor') => `<svg viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[k]}</svg>`;
+document.querySelector('.brand .logo').innerHTML = icons.wrench;
+
+// home screen apps: only the apps for the player's jobs are open
+const apps = [
+  { name: 'Tool Master', grad: 'linear-gradient(135deg,#f59e0b,#ea580c)', icon: icons.wrench, open: true },
+  { name: 'Police MDT', grad: 'linear-gradient(135deg,#1d4ed8,#1e3a8a)', icon: svg('list','#fff'), note: 'Police only' },
+  { name: 'EMS', grad: 'linear-gradient(135deg,#ef4444,#b91c1c)', icon: svg('box','#fff'), note: 'Coming later' },
+  { name: 'Mechanic', grad: 'linear-gradient(135deg,#10b981,#047857)', icon: svg('gear','#fff'), note: 'Coming later' },
+  { name: 'Real Estate', grad: 'linear-gradient(135deg,#8b5cf6,#6d28d9)', icon: svg('bank','#fff'), note: 'Coming later' },
+  { name: 'Weazel News', grad: 'linear-gradient(135deg,#64748b,#334155)', icon: svg('tag','#fff'), note: 'Coming later' },
+];
+document.getElementById('apps').innerHTML = apps.map((a, i) =>
+  `<div class="app ${a.open ? '' : 'locked'}" ${a.open ? 'onclick="openApp()"' : ''}><div class="icon" style="background:${a.grad}">${a.icon}</div><span>${a.name}</span>${a.note ? `<small>${a.note}</small>` : ''}</div>`).join('');
+
+// navigation, filtered by rank (4 Owner, 3 Manager, 2 Worker, 1 Apprentice)
+const pages = [
+  { id: 'dash', label: 'Dashboard', icon: 'dash', min: 2 },
+  { id: 'prices', label: 'Prices', icon: 'tag', min: 3 },
+  { id: 'stock', label: 'Stock', icon: 'box', min: 2 },
+  { id: 'work', label: 'Workshop', icon: 'gear', min: 1 },
+  { id: 'orders', label: 'Pickup orders', icon: 'truck', min: 1, badge: 2 },
+  { id: 'staff', label: 'Staff', icon: 'users', min: 4 },
+  { id: 'bank', label: 'Bank', icon: 'bank', min: 4 },
+  { id: 'log', label: 'Activity', icon: 'list', min: 3 },
+];
+let role = 4;
+function renderNav(active) {
+  const allowed = pages.filter(p => role >= p.min);
+  if (!allowed.find(p => p.id === active)) active = allowed[0].id;
+  document.getElementById('nav').innerHTML = allowed.map(p =>
+    `<button class="${p.id === active ? 'on' : ''}" onclick="show('${p.id}')">${svg(p.icon)}${p.label}${p.badge ? `<span class="badge">${p.badge}</span>` : ''}</button>`).join('');
+  document.querySelectorAll('.page').forEach(x => x.classList.toggle('on', x.dataset.page === active));
+  document.getElementById('rolename').textContent = ['', 'Apprentice', 'Worker', 'Manager', 'Owner'][role] + ' · On duty';
+}
+function show(id) { renderNav(id); document.getElementById('main').scrollTop = 0; }
+function openApp() { document.getElementById('home').style.display = 'none'; document.getElementById('tm').classList.add('open'); renderNav('dash'); }
+function goHome() { document.getElementById('tm').classList.remove('open'); document.getElementById('home').style.display = ''; }
+document.getElementById('role').onchange = e => { role = +e.target.value; renderNav(document.querySelector('.nav .on')?.textContent ? pages.find(p => document.querySelector('.nav .on').textContent.startsWith(p.label))?.id : 'dash'); };
+function toast(t) { const el = document.getElementById('toast'); el.textContent = '✓  ' + t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 1800); }
+
+// chart
+const week = [['Mon',1800],['Tue',2400],['Wed',1500],['Thu',3100],['Fri',2900],['Sat',2610],['Sun',0]];
+document.getElementById('bars').innerHTML = week.map(([d,v]) => `<div><i style="height:${Math.max(4, v/3200*100)}%;${v? '' : 'opacity:.2'}"></i><span>${d}</span></div>`).join('');
+
+// prices
+const items = [
+  { c:'car', n:'Scrap car – compact', img:'scrap_car', buy:300, sell:null, cap:600 },
+  { c:'car', n:'Scrap car – SUV / van', img:'scrap_car', buy:450, sell:null, cap:900 },
+  { c:'part', n:'Car Door', img:'car_door', buy:55, sell:80, cap:150 },
+  { c:'part', n:'Car Wheel', img:'car_wheel', buy:40, sell:65, cap:120 },
+  { c:'part', n:'Car Battery', img:'car_battery', buy:35, sell:60, cap:100 },
+  { c:'part', n:'Catalytic Converter', img:'catalytic_converter', buy:220, sell:320, cap:500 },
+  { c:'mat', n:'Scrap Metal', img:'metalscrap', buy:6, sell:9, cap:20 },
+  { c:'mat', n:'Copper', img:'copper', buy:12, sell:18, cap:40 },
+  { c:'mat', n:'Steel', img:'steel', buy:9, sell:14, cap:30 },
+  { c:'kit', n:'Repair Kit', img:'repairkit', buy:null, sell:250, cap:500 },
+  { c:'kit', n:'Mechanic Toolbox', img:'advancedrepairkit', buy:null, sell:400, cap:800 },
+];
+function renderPrices(cat='all') {
+  document.getElementById('ptable').innerHTML = items.filter(i => cat==='all' || i.c===cat).map((i, k) => {
+    const idx = items.indexOf(i);
+    const buy = i.buy == null ? '<span class="muted">—</span>' : `<input class="price" value="${i.buy}" oninput="check(${idx},'buy',this)">`;
+    const sell = i.sell == null ? '<span class="muted">—</span>' : `<input class="price" value="${i.sell}" oninput="check(${idx},'sell',this)">`;
+    const margin = i.buy != null && i.sell != null ? `<span class="tag g" id="m${idx}">+$${i.sell - i.buy}</span>` : '<span class="muted">—</span>';
+    return `<tr><td><div class="item"><img src="${IMG}${i.img}.png">${i.n}</div></td><td>${buy}</td><td>${sell}</td><td>${margin}</td><td class="hint" id="h${idx}">max $${i.cap}</td></tr>`;
+  }).join('');
+}
+function check(idx, key, el) {
+  const i = items[idx]; const v = +el.value; i[key] = v;
+  const bad = v > i.cap || (i.buy != null && i.sell != null && i.sell < i.buy);
+  el.classList.toggle('bad', bad);
+  const h = document.getElementById('h' + idx);
+  if (h) {
+    if (v > i.cap) { h.textContent = `Too high – max $${i.cap}`; h.className = 'hint bad'; }
+    else if (i.buy != null && i.sell != null && i.sell < i.buy) { h.textContent = 'Sell must be ≥ buy'; h.className = 'hint bad'; }
+    else { h.textContent = `max $${i.cap}`; h.className = 'hint'; }
+  }
+  const m = document.getElementById('m' + idx);
+  if (m) { const d = i.sell - i.buy; m.textContent = (d >= 0 ? '+$' : '−$') + Math.abs(d); m.className = 'tag ' + (d >= 0 ? 'g' : 'r'); }
+}
+document.querySelectorAll('#ptabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#ptabs button').forEach(x => x.classList.remove('on')); b.classList.add('on'); renderPrices(b.dataset.c); });
+renderPrices();
+
+// stock
+const stock = [
+  { c:'part', n:'Car Door', img:'car_door', q:18, v:80 }, { c:'part', n:'Car Wheel', img:'car_wheel', q:32, v:65 },
+  { c:'part', n:'Catalytic Converter', img:'catalytic_converter', q:3, v:320 }, { c:'mat', n:'Scrap Metal', img:'metalscrap', q:412, v:9 },
+  { c:'mat', n:'Copper', img:'copper', q:96, v:18 }, { c:'mat', n:'Steel', img:'steel', q:150, v:14 },
+  { c:'kit', n:'Repair Kit', img:'repairkit', q:3, v:250, low:true },
+];
+function renderStock(cat='all') {
+  document.getElementById('stable').innerHTML = stock.filter(s => cat==='all' || s.c===cat).map(s =>
+    `<tr><td><div class="item"><img src="${IMG}${s.img}.png">${s.n} ${s.low ? '<span class="tag r">Low</span>' : ''}</div></td><td><b>${s.q}</b></td><td class="money">$${(s.q*s.v).toLocaleString()}</td><td><button class="btn ghost sm" onclick="toast('Take it from the stash in the yard')">Where is it?</button></td></tr>`).join('');
+}
+document.querySelectorAll('#stabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#stabs button').forEach(x => x.classList.remove('on')); b.classList.add('on'); renderStock(b.dataset.c); });
+renderStock();
+
+// orders
+const orders = [
+  { car:'Rusty Emperor', where:'Behind the 24/7 in Davis', dist:'1.2 km', pay:60, x:30, y:60, state:'open' },
+  { car:'Burnt Asea', where:'Grove Street parking lot', dist:'0.8 km', pay:60, x:65, y:35, state:'taken', by:'Ali' },
+  { car:'Abandoned Bobcat', where:'Under the La Mesa bridge', dist:'2.1 km', pay:75, x:45, y:20, state:'open' },
+];
+document.getElementById('orders').innerHTML = orders.map(o => `<div class="order"><div class="map"><i style="left:${o.x}%;top:${o.y}%"></i></div>
+  <div><b>${o.car}</b><div class="muted" style="font-size:13px;margin-top:3px">${o.where}</div></div>
+  <div style="display:flex;gap:6px"><span class="tag">${o.dist}</span><span class="tag g">+$${o.pay} commission</span>${o.state==='taken' ? `<span class="tag b">${o.by} is on it</span>` : ''}</div>
+  ${o.state==='open' ? '<button class="btn" onclick="toast(\'Order taken – GPS set. Take a flatbed from the yard.\')">Take order</button>' : '<button class="btn ghost" disabled style="opacity:.5">Taken</button>'}</div>`).join('');
+
+// staff
+const staff = [
+  { n:'Saeed Karimi', r:'Owner', on:true, today:'—' }, { n:'Ali Rezaei', r:'Worker', on:true, today:'6 cars · $240' },
+  { n:'Reza Moradi', r:'Apprentice', on:false, today:'—' },
+];
+document.getElementById('staff').innerHTML = staff.map(s => `<tr><td><div class="item"><div class="avatar" style="width:30px;height:30px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-weight:700">${s.n[0]}</div>${s.n}</div></td>
+  <td><span class="tag ${s.r==='Owner'?'o':'b'}">${s.r}</span></td><td>${s.on ? '<span class="tag g">On duty</span>' : '<span class="tag">Off duty</span>'}</td><td class="muted">${s.today}</td>
+  <td style="text-align:right">${s.r==='Owner' ? '' : '<button class="btn ghost sm" onclick="toast(\'Promoted\')">Promote</button> <button class="btn red sm" onclick="toast(\'Fired\')">Fire</button>'}</td></tr>`).join('');
+
+// log
+const log = [
+  ['14:28','Ali Rezaei','Dismantled Sultan → 2 doors, 4 wheels, hood, battery, catalytic','+$40 commission'],
+  ['14:20','Mehdi (customer)','Sold 1 scrap car (compact)','−$300'],
+  ['14:11','Hamed (customer)','Bought 2 × Repair Kit','+$500'],
+  ['13:58','Ali Rezaei','Pickup order: Rusty Faggio delivered','+$60 commission'],
+  ['13:40','NPC counter','Bought 40 × Scrap Metal from Sara (no staff on duty)','city money'],
+];
+document.getElementById('log').innerHTML = log.map(l => `<tr><td class="muted">${l[0]}</td><td>${l[1]}</td><td>${l[2]}</td><td class="money ${l[3].startsWith('+') ? 'up' : l[3].startsWith('−') ? 'down' : 'muted'}">${l[3]}</td></tr>`).join('');
+
+// prototype: open straight into a page with ?page=prices
+const q = new URLSearchParams(location.search);
+if (q.get('page')) { openApp(); if (q.get('role')) { role = +q.get('role'); document.getElementById('role').value = role; } show(q.get('page')); }
+</script>
+</body>
+</html>
