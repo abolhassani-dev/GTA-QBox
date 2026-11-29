@@ -24,6 +24,7 @@ local function isPolice(src)
 end
 
 local function playerCoords(src) return GetEntityCoords(GetPlayerPed(src)) end
+local labRisk -- defined in the selling section
 
 -- horizontal distance only: the lab props and plants are placed on the real
 -- ground, which can be a few metres above/below the height in config.lua
@@ -536,6 +537,7 @@ lib.callback.register('mars_drugs:server:dry', function(src, strain, quality, co
     if exports.ox_inventory:GetItemCount(src, cat.harvest, meta, true) < count then return false, 'You do not have that many.' end
     exports.ox_inventory:RemoveItem(src, cat.harvest, count, meta)
     exports.ox_inventory:AddItem(src, cat.dried, count, meta)
+    labRisk(src)
     return true, ('%d dried.'):format(count)
 end)
 
@@ -567,6 +569,7 @@ lib.callback.register('mars_drugs:server:pack', function(src, strain, quality, p
     exports.ox_inventory:RemoveItem(src, cat.container, products)
     if cat.extra then exports.ox_inventory:RemoveItem(src, cat.extra.item, products * cat.extra.count) end
     exports.ox_inventory:AddItem(src, cat.product, products, meta)
+    labRisk(src)
     return true, ('%d packed.'):format(products)
 end)
 
@@ -588,6 +591,7 @@ lib.callback.register('mars_drugs:server:roll', function(src, strain, quality, b
     exports.ox_inventory:RemoveItem(src, cat.dried, buds, meta)
     exports.ox_inventory:RemoveItem(src, 'rolling_paper', buds)
     exports.ox_inventory:AddItem(src, 'mars_joint', joints, meta)
+    labRisk(src)
     return true, ('Rolled %d joints.'):format(joints)
 end)
 
@@ -614,7 +618,40 @@ end
 -- optional: mars_heat (heat + reputation)
 local function heatApi() return GetResourceState('mars_heat') == 'started' and exports.mars_heat or nil end
 
-lib.callback.register('mars_drugs:server:sell', function(src)
+-- market saturation per area: { drop = %, t = last update }
+local saturation = {}
+local function satGet(key)
+    local S = Config.Saturation
+    local e = saturation[key]
+    if not e then return 0 end
+    local steps = math.floor((os.time() - e.t) / (S.recoverMinutes * 60))
+    if steps > 0 then
+        e.drop = math.max(0, e.drop - steps * S.recover)
+        e.t = e.t + steps * S.recoverMinutes * 60
+    end
+    return e.drop
+end
+local function satAdd(key)
+    local S = Config.Saturation
+    local drop = satGet(key)
+    saturation[key] = { drop = math.min(S.max, drop + S.perSale), t = saturation[key] and saturation[key].t or os.time() }
+end
+
+-- stolen product waiting to be taken back: [src] = { id, item, amount, metadata, expires }
+local snatches = {}
+local snatchSeq = 0
+
+local function areaOf(src, zone)
+    if type(zone) ~= 'string' or #zone > 12 then zone = nil end
+    return Config.AreaFor(playerCoords(src), zone)
+end
+
+local function alertNear(src, title, text, radius)
+    local heat = heatApi()
+    if heat then heat:PoliceAlert(playerCoords(src), title, text, radius) else alertPolice(playerCoords(src)) end
+end
+
+lib.callback.register('mars_drugs:server:sell', function(src, zone)
     local now = os.time()
     if sellCooldown[src] and now - sellCooldown[src] < Config.Selling.cooldownSeconds then return false, 'Wait a moment...' end
     sellCooldown[src] = now
@@ -628,10 +665,22 @@ lib.callback.register('mars_drugs:server:sell', function(src)
     if #candidates == 0 then return false, 'You have nothing to sell.' end
     local slot = candidates[math.random(#candidates)]
 
+    local areaKey, area, satKey = areaOf(src, zone)
     local heat = heatApi()
     local rep = heat and heat:GetRep(src, 'drugs')
-    if math.random(100) > Config.Selling.acceptChance + (rep and rep.acceptBonus or 0) then
-        local chance = heat and heat:AlertChance(src, Config.Selling.policeAlertChance) or Config.Selling.policeAlertChance
+
+    -- near the police: someone calls 911 on most deals, sold or not
+    local called = false
+    if area.alwaysAlert and math.random(100) <= (heat and heat:AlertChance(src, area.alwaysAlert) or area.alwaysAlert) then
+        called = true
+        alertNear(src, 'Drug deal', 'A citizen reported a drug deal near the station.', 80.0)
+        if heat then heat:Crime(src, 'drug_snitch') end
+    end
+
+    if math.random(100) > Config.Selling.acceptChance + area.acceptBonus + (rep and rep.acceptBonus or 0) then
+        if called then return false, 'The customer refused and called the police!' end
+        local base = Config.Selling.policeAlertChance * area.alertMult
+        local chance = heat and heat:AlertChance(src, base) or base
         if math.random(100) <= chance then
             alertPolice(playerCoords(src))
             if heat then heat:Crime(src, 'drug_snitch') end
@@ -643,20 +692,78 @@ lib.callback.register('mars_drugs:server:sell', function(src)
     local strain, q = Config.Strains[slot.metadata.strain], Config.QualityByKey(slot.metadata.quality)
     if not strain or not q then return false, 'This product cannot be sold.' end
     local cat = Config.Categories[strain.category]
-
     local amount = math.random(1, math.min(Config.Selling.maxPerDeal, slot.count))
+
+    -- snatch and run: the customer grabs the product and runs without paying
+    if area.snatch > 0 and math.random(100) <= area.snatch and not snatches[src] then
+        local meta = slot.metadata
+        if not exports.ox_inventory:RemoveItem(src, slot.name, amount, nil, slot.slot) then return false, 'Sale failed.' end
+        snatchSeq = snatchSeq + 1
+        snatches[src] = { id = snatchSeq, item = slot.name, amount = amount, metadata = meta,
+            expires = now + Config.Areas.snatchSeconds }
+        return 'snatch', ('The customer grabbed %d × %s and ran! Knock him down and take it back.'):format(amount, strain.label), snatchSeq
+    end
+
+    local drop = satGet(satKey)
     local unit = strain.basePrice * q.priceMult * (cat.priceMult or 1)
     if slot.name == 'mars_joint' then unit = unit * Config.Selling.jointPriceMult end
-    local price = math.floor(unit * amount * (math.random(90, 110) / 100) * (rep and rep.priceMult or 1))
+    local price = math.floor(unit * amount * (math.random(90, 110) / 100) * (rep and rep.priceMult or 1)
+        * area.priceMult * (1 - drop / 100))
+    price = math.max(1, price)
 
     if not exports.ox_inventory:RemoveItem(src, slot.name, amount, nil, slot.slot) then return false, 'Sale failed.' end
     getPlayer(src).Functions.AddMoney('cash', price, 'mars-drugs-sale')
+    satAdd(satKey)
     if heat then heat:Crime(src, 'drug_sale') end
-    return true, ('Sold %d × %s (%s) for $%d.'):format(amount, strain.label, q.label, price)
+    local extra = ''
+    if drop >= 10 then extra = (' Too many dealers here: prices are %d%% lower.'):format(drop) end
+    if called then extra = extra .. ' Someone called the police!' end
+    return true, ('Sold %d × %s (%s) for $%d.%s'):format(amount, strain.label, q.label, price, extra)
 end)
+
+-- catching a thief: give the product back
+lib.callback.register('mars_drugs:server:takeBack', function(src, id)
+    local s = snatches[src]
+    if not s or s.id ~= id then return false, 'He has nothing of yours.' end
+    snatches[src] = nil
+    if os.time() > s.expires then return false, 'Too late, he already got rid of it.' end
+    if not exports.ox_inventory:CanCarryItem(src, s.item, s.amount, s.metadata) then
+        snatches[src] = s
+        return false, 'Not enough space in your inventory.'
+    end
+    exports.ox_inventory:AddItem(src, s.item, s.amount, s.metadata)
+    return true, ('You took back %d items.'):format(s.amount)
+end)
+
+lib.callback.register('mars_drugs:server:snatchLost', function(src, id)
+    if snatches[src] and snatches[src].id == id then snatches[src] = nil end
+    return true
+end)
+
+-- what the seller sees while dealing (area + saturation)
+lib.callback.register('mars_drugs:server:areaInfo', function(src, zone)
+    local key, area, satKey = areaOf(src, zone)
+    return { key = key, label = area.label, drop = satGet(satKey) }
+end)
+
+-- lab risk: neighbours smell something
+labRisk = function(src)
+    if math.random(100) > Config.LabRisk.chance then return end
+    local heat = heatApi()
+    if heat then heat:AddHeat(src, Config.LabRisk.heat, 'Suspicious smell') end
+    local c = Config.Lab.table
+    if heat then
+        heat:PoliceAlert(vec3(c.x + math.random(-60, 60), c.y + math.random(-60, 60), c.z), 'Suspicious smell',
+            'Neighbours report a strange chemical smell in this area.', Config.LabRisk.radius)
+    else
+        alertPolice(c)
+    end
+    TriggerClientEvent('ox_lib:notify', src, { title = 'Mars', description = 'Someone noticed the smell coming from the lab...', type = 'warning' })
+end
 
 AddEventHandler('playerDropped', function()
     sellCooldown[source] = nil
+    snatches[source] = nil
     doses[source] = nil
 end)
 
@@ -778,6 +885,11 @@ lib.addCommand('druggrow', { help = 'Mars drugs: fully grow plants near you', re
         end
     end
     notify(src, ('%d plants fully grown.'):format(n), 'success')
+end)
+
+lib.addCommand('drugmarketreset', { help = 'Mars drugs: reset market saturation everywhere', restricted = 'group.admin' }, function(src)
+    saturation = {}
+    TriggerClientEvent('ox_lib:notify', src, { title = 'Mars', description = 'Market prices reset in every area.', type = 'success' })
 end)
 
 lib.addCommand('druglab', { help = 'Mars drugs: teleport to the lab', restricted = 'group.admin' }, function(src)

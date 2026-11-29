@@ -196,6 +196,62 @@ Config.Selling = {
     jointPriceMult = 0.35, -- a joint sells for this share of a bag
 }
 
+-- ── Selling areas (phase C) ──
+-- zone codes come from the game map (GetNameOfZone). Near a police
+-- station / hospital (policeRadius) always wins over the zone.
+Config.Areas = {
+    policeRadius = 150.0,
+    classes = {
+        uptown   = { label = 'Uptown – safe, cheap',                 priceMult = 0.80, acceptBonus = 10, snatch = 0,  alertMult = 1.0 },
+        normal   = { label = 'City',                                 priceMult = 1.00, acceptBonus = 0,  snatch = 3,  alertMult = 1.0 },
+        downtown = { label = 'Downtown – risky, pays well',          priceMult = 1.25, acceptBonus = 0,  snatch = 10, alertMult = 0.5 },
+        police   = { label = 'Near the police – very risky, pays the most', priceMult = 1.40, acceptBonus = 0, snatch = 0, alertMult = 1.0, alwaysAlert = 60 },
+    },
+    zones = {
+        ROCKF = 'uptown', RICHM = 'uptown', DELPE = 'uptown', CHIL = 'uptown', WVINE = 'uptown', GOLF = 'uptown', BHAMCA = 'uptown',
+        DAVIS = 'downtown', STRAW = 'downtown', RANCHO = 'downtown', CHAMH = 'downtown',
+    },
+    -- police stations and hospitals
+    police = {
+        vec3(441.0, -982.0, 30.7),    -- Mission Row PD
+        vec3(-1095.0, -834.0, 19.0),  -- Vespucci PD
+        vec3(360.0, -1584.0, 29.3),   -- Davis sheriff
+        vec3(1853.0, 3686.0, 34.3),   -- Sandy Shores sheriff
+        vec3(-448.0, 6012.0, 31.7),   -- Paleto Bay sheriff
+        vec3(298.0, -584.0, 43.3),    -- Pillbox hospital
+        vec3(-449.0, -340.0, 34.5),   -- Mount Zonah hospital
+        vec3(-247.0, 6331.0, 32.4),   -- Paleto hospital
+    },
+    snatchSeconds = 90,   -- time to catch a thief and take your product back
+}
+
+-- market saturation: every sale in an area lowers its price
+Config.Saturation = {
+    perSale = 3,          -- % lower per sale
+    max = 40,             -- never more than this % lower
+    recover = 5,          -- % back ...
+    recoverMinutes = 10,  -- ... every this many minutes
+}
+
+-- lab risk: each dry / pack / roll can make neighbours report a smell
+Config.LabRisk = {
+    chance = 5,           -- %
+    heat = 5,
+    radius = 150.0,       -- rough circle on the police map
+}
+
+-- returns class key, class table, saturation key
+function Config.AreaFor(coords, zone)
+    local A = Config.Areas
+    for i, p in ipairs(A.police) do
+        if #(vec3(coords.x, coords.y, coords.z) - p) <= A.policeRadius then
+            return 'police', A.classes.police, 'police_' .. i
+        end
+    end
+    local key = A.zones[zone or ''] or 'normal'
+    return key, A.classes[key], 'zone_' .. tostring(zone or '?')
+end
+
 Config.Props = {
     rack  = `bkr_prop_weed_drying_02a`,
     table = `bkr_prop_weed_table_01a`,
@@ -322,6 +378,14 @@ Config.Editable = {
     { path = 'Informant.staleChance',     label = 'Informant old tip chance (%)',   min = 0,   max = 100 },
     { path = 'BlackMarket.rotateHours',   label = 'Black market moves every (hours)', min = 1, max = 168 },
     { path = 'BlackMarket.repDiscount',   label = 'Black market rep discount (%)',  min = 0,   max = 90 },
+    { path = 'Areas.classes.uptown.priceMult',   label = 'Uptown price (x)',            min = 0.1, max = 5 },
+    { path = 'Areas.classes.downtown.priceMult', label = 'Downtown price (x)',          min = 0.1, max = 5 },
+    { path = 'Areas.classes.downtown.snatch',    label = 'Downtown snatch chance (%)',  min = 0,   max = 100 },
+    { path = 'Areas.classes.police.priceMult',   label = 'Near police price (x)',       min = 0.1, max = 5 },
+    { path = 'Areas.classes.police.alwaysAlert', label = 'Near police 911 chance (%)',  min = 0,   max = 100 },
+    { path = 'Saturation.perSale',        label = 'Market drop per sale (%)',       min = 0,   max = 50 },
+    { path = 'Saturation.max',            label = 'Market max drop (%)',            min = 0,   max = 90 },
+    { path = 'LabRisk.chance',            label = 'Lab smell report chance (%)',    min = 0,   max = 100 },
 }
 Config.EditableStrainFields = {
     { key = 'seedPrice',  label = 'Seed price',            min = 0,    max = 100000 },

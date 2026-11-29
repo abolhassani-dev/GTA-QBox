@@ -662,6 +662,71 @@ end)
 -- selling to NPCs
 -- ─────────────────────────────────────────────────────────────
 
+-- ─────────────────────────────────────────────────────────────
+-- selling areas (uptown / downtown / near the police) + thieves
+-- ─────────────────────────────────────────────────────────────
+
+local function currentZone()
+    local c = GetEntityCoords(cache.ped)
+    return GetNameOfZone(c.x, c.y, c.z)
+end
+
+local function showArea(info)
+    local color = info.key == 'uptown' and '#4ade80' or info.key == 'downtown' and '#fb923c' or info.key == 'police' and '#f87171' or '#e5e7eb'
+    local text = info.label
+    if info.drop and info.drop > 0 then text = ('%s  ·  market -%d%%'):format(text, info.drop) end
+    lib.showTextUI(text, { position = 'top-center', icon = 'fa-solid fa-location-dot', style = { color = color } })
+end
+
+local thief -- { ped, id, blip }
+
+local function endThief(lost)
+    if not thief then return end
+    if DoesEntityExist(thief.ped) then exports.ox_target:removeLocalEntity(thief.ped) end
+    if thief.blip then RemoveBlip(thief.blip) end
+    if lost then lib.callback.await('mars_drugs:server:snatchLost', false, thief.id) end
+    thief = nil
+end
+
+local function startThief(ped, id)
+    endThief(false)
+    thief = { ped = ped, id = id }
+    SetBlockingOfNonTemporaryEvents(ped, true)
+    SetPedKeepTask(ped, true)
+    TaskSmartFleePed(ped, cache.ped, 500.0, -1, false, false)
+    thief.blip = AddBlipForEntity(ped)
+    SetBlipColour(thief.blip, 1); SetBlipScale(thief.blip, 0.7)
+    exports.ox_target:addLocalEntity(ped, {
+        { name = 'mars_takeback', icon = 'fa-solid fa-hand-fist', label = 'Take back', distance = 2.0,
+          canInteract = function(entity) return IsPedRagdoll(entity) or IsPedDeadOrDying(entity, true) or IsPedBeingStunned(entity, 0) end,
+          onSelect = function()
+              if not thief then return end
+              local myId = thief.id
+              if not progress('Taking it back...', 1500, { dict = 'pickup_object', clip = 'pickup_low' }) then return end
+              notify(lib.callback.await('mars_drugs:server:takeBack', false, myId))
+              endThief(false)
+          end },
+    })
+    CreateThread(function()
+        local deadline = GetGameTimer() + Config.Areas.snatchSeconds * 1000
+        while thief and thief.id == id do
+            if not DoesEntityExist(ped) or GetGameTimer() > deadline
+                or #(GetEntityCoords(ped) - GetEntityCoords(cache.ped)) > 250.0 then
+                lib.notify({ title = 'Mars', description = 'The thief got away with your product.', type = 'error' })
+                endThief(true)
+                return
+            end
+            Wait(500)
+        end
+    end)
+end
+
+RegisterCommand('drugzone', function()
+    local info = lib.callback.await('mars_drugs:server:areaInfo', false, currentZone())
+    if not info then return end
+    lib.notify({ title = 'Selling area', description = ('%s (%s)\nMarket: -%d%%'):format(info.label, currentZone(), info.drop), type = 'inform', duration = 8000 })
+end, false)
+
 -- ped types that never buy: 6 cop, 27 swat, 28 animal, 29 army
 local noBuyerTypes = { [6] = true, [27] = true, [28] = true, [29] = true }
 
@@ -693,12 +758,22 @@ exports.ox_target:addGlobalPed({
           ClearPedTasks(ped)
           TaskTurnPedToFaceEntity(ped, cache.ped, 1500)
           TaskTurnPedToFaceEntity(cache.ped, ped, 1500)
+          local zone = currentZone()
+          local info = lib.callback.await('mars_drugs:server:areaInfo', false, zone)
+          if info then showArea(info) end
           Wait(1000)
           FreezeEntityPosition(ped, true)
           local done = progress('Dealing...', Config.Selling.animMs, { dict = 'mp_common', clip = 'givetake1_a' })
           FreezeEntityPosition(ped, false)
+          lib.hideTextUI()
           if not done then return end
-          notify(lib.callback.await('mars_drugs:server:sell', false))
+          local ok, msg, snatchId = lib.callback.await('mars_drugs:server:sell', false, zone)
+          if ok == 'snatch' then
+              lib.notify({ title = 'Mars', description = msg, type = 'error', duration = 8000 })
+              startThief(ped, snatchId)
+              return
+          end
+          notify(ok, msg)
           TaskWanderStandard(ped, 10.0, 10)
       end },
 })
