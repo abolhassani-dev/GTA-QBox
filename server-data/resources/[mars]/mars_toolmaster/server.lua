@@ -288,6 +288,7 @@ local function scrapClass(veh, gtaClass)
     if dist(GetEntityCoords(veh), point('dropoff')) > 15.0 then return nil, 'Bring the vehicle to the drop-off.' end
     local st = Entity(veh).state
     if st.marsWork or st.marsYardFlatbed then return nil, 'Work vehicles cannot be scrapped.' end
+    if st.marsChop then return nil, 'The yard does not take this car. Too hot.' end
     if noScrap[GetEntityModel(veh)] then return nil, 'This vehicle cannot be scrapped.' end
     local vtype = GetVehicleType(veh)
     if vtype ~= 'automobile' and vtype ~= 'bike' then return nil, 'The yard only takes cars and motorbikes.' end
@@ -849,3 +850,6 @@ lib.callback.register('mars_toolmaster:admin:action', function(src, action, arg)
     TriggerClientEvent('mars_toolmaster:client:points', -1, plainPoints())
     return true, 'Saved.'
 end)
+
+-- is the yard open (staff on duty)? used by mars_chopshop for the smuggler
+exports('IsOpen', function() return staffed() end)

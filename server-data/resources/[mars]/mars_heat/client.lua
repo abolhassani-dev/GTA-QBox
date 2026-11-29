@@ -89,6 +89,11 @@ RegisterNetEvent('mars_heat:client:policeAlert', function(coords, radius, title,
     SetTimeout(Config.Police.blipSeconds * 1000, function() RemoveBlip(area); RemoveBlip(pin) end)
 end)
 
+RegisterNetEvent('mars_heat:client:policeNotice', function(title, text)
+    lib.notify({ title = ('Dispatch: %s'):format(title), description = text, type = 'inform', duration = 15000 })
+    PlaySoundFrontend(-1, 'Lose_1st', 'GTAO_FM_Events_Soundset', false)
+end)
+
 -- ─────────────────────────────────────────────────────────────
 -- /rep : your street profile
 -- ─────────────────────────────────────────────────────────────

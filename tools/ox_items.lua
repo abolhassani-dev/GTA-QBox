@@ -732,6 +732,9 @@ return {
     ['car_engine']           = { label = 'Engine Block',        weight = 30000, stack = true, description = 'A heavy car part. Mechanics and the scrapyard buy it.' },
     ['catalytic_converter']  = { label = 'Catalytic Converter', weight = 4000,  stack = true, description = 'Worth a lot at the scrapyard: there is platinum inside.' },
     ['platinum_dust']        = { label = 'Platinum Dust',       weight = 100,   stack = true, description = 'Precious metal from recycled catalytic converters.' },
-    ['mechanic_toolbox']     = { label = 'Mechanic Toolbox',    weight = 5000,  stack = true, description = 'Tools to take car parts off.' },
-    ['angle_grinder']        = { label = 'Angle Grinder',       weight = 3000,  stack = true, description = 'Cuts through metal. Loud.' },
+    ['mechanic_toolbox']     = { label = 'Mechanic Toolbox',    weight = 5000,  stack = false, description = 'Tools to take car parts off. Wears out after 20 parts.' },
+    ['angle_grinder']        = { label = 'Angle Grinder',       weight = 3000,  stack = false, description = 'Cuts through metal. Loud. Wears out after 10 cuts.' },
+    -- chop shop (spec T-2)
+    ['signal_scanner']       = { label = 'Signal Scanner',      weight = 600,   stack = false, close = true, description = 'Picks up car key signals through walls. Use it near the house.' },
+    ['chop_key']             = { label = 'Cloned Car Key',      weight = 50,    stack = false, description = 'Only opens one car.' },
 }

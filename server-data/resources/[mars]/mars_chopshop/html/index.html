@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mars_chopshop</title>
+<style>
+  :root { --bg: rgba(12, 16, 22, .92); --line: rgba(255, 255, 255, .08); --text: #e8edf2; --dim: #8b97a5;
+          --accent: #ff4d4d; --ok: #39d98a; --warn: #ffb020; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent;
+               font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: var(--text); user-select: none; }
+  .hidden { display: none !important; }
+
+  /* job panel – top right */
+  #job { position: absolute; top: 22vh; right: 1.6vw; width: 300px; background: var(--bg); border: 1px solid var(--line);
+         border-left: 3px solid var(--accent); border-radius: 10px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  #job .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  #job .title { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  #job .time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; }
+  #job .time.low { color: var(--accent); }
+  #job .row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  #job .row span:first-child { color: var(--dim); }
+  #job .plate { font-family: Consolas, monospace; background: #f4f1e6; color: #1a2a6c; padding: 0 6px; border-radius: 3px; font-weight: 700; }
+  #job .step { margin-top: 10px; font-size: 13px; line-height: 1.45; }
+
+  /* scanner – bottom centre, looks like the device screen */
+  #scanner { position: absolute; bottom: 9vh; left: 50%; transform: translateX(-50%); width: 360px; background: #0b1a12;
+             border: 2px solid #1f3b2b; border-radius: 12px; padding: 14px 18px; box-shadow: 0 0 25px rgba(57, 217, 138, .15), inset 0 0 30px rgba(0,0,0,.6); }
+  #scanner .top { display: flex; justify-content: space-between; font-family: Consolas, monospace; font-size: 12px; color: #6fdca5; margin-bottom: 8px; }
+  #scanner .value { font-family: Consolas, monospace; font-size: 40px; font-weight: 700; color: #39d98a; text-align: center; text-shadow: 0 0 12px rgba(57,217,138,.6); }
+  #scanner .bars { display: flex; gap: 3px; height: 26px; align-items: flex-end; margin-top: 8px; }
+  #scanner .bars i { flex: 1; background: #163324; border-radius: 2px; transition: background .2s; }
+  #scanner .bars i.on { background: #39d98a; box-shadow: 0 0 6px rgba(57,217,138,.7); }
+  #scanner .bars i.hot { background: #ffb020; }
+  #scanner .bars i.max { background: #ff4d4d; }
+  #scanner .msg { text-align: center; font-family: Consolas, monospace; font-size: 12px; color: #6fdca5; margin-top: 8px; min-height: 16px; }
+  #scanner.ready { border-color: #ff4d4d; box-shadow: 0 0 30px rgba(255, 77, 77, .4); }
+  #scanner.ready .msg { color: #ff7a7a; }
+
+  /* hack */
+  #hack { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+  #hack .box { width: 560px; background: #0b1a12; border: 2px solid #1f3b2b; border-radius: 14px; padding: 22px 26px; font-family: Consolas, monospace;
+               box-shadow: 0 0 40px rgba(57,217,138,.2); }
+  #hack h2 { color: #39d98a; font-size: 16px; letter-spacing: .12em; margin-bottom: 4px; }
+  #hack .sub { color: #6fdca5; font-size: 12px; margin-bottom: 18px; }
+  #hack .dots { display: flex; gap: 8px; margin-bottom: 16px; }
+  #hack .dots i { width: 34px; height: 6px; border-radius: 3px; background: #163324; }
+  #hack .dots i.done { background: #39d98a; }
+  #hack .dots i.now { background: #ffb020; }
+  #hack .track { position: relative; height: 54px; background: #071009; border: 1px solid #1f3b2b; border-radius: 8px; overflow: hidden; }
+  #hack .wave { position: absolute; inset: 0; opacity: .35;
+                background: repeating-linear-gradient(90deg, transparent 0 9px, #1f3b2b 9px 10px); }
+  #hack .zone { position: absolute; top: 0; bottom: 0; background: rgba(57,217,138,.25); border-left: 2px solid #39d98a; border-right: 2px solid #39d98a; }
+  #hack .needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: #ffb020; box-shadow: 0 0 10px #ffb020; }
+  #hack .hint { margin-top: 14px; color: #8bd8b0; font-size: 13px; display: flex; justify-content: space-between; }
+  #hack .key { border: 1px solid #39d98a; padding: 1px 8px; border-radius: 4px; color: #39d98a; }
+  #hack .result { margin-top: 12px; text-align: center; font-size: 15px; min-height: 20px; }
+  #hack .result.ok { color: #39d98a; } #hack .result.bad { color: #ff4d4d; }
+</style>
+</head>
+<body>
+
+<div id="job" class="hidden">
+  <div class="head"><div class="title">Fixer job</div><div class="time" id="jobTime">--:--</div></div>
+  <div class="row"><span>Car</span><span id="jobModel">-</span></div>
+  <div class="row"><span>Plate</span><span class="plate" id="jobPlate">-</span></div>
+  <div class="row"><span>Address</span><span id="jobAddress">-</span></div>
+  <div class="step" id="jobStep"></div>
+</div>
+
+<div id="scanner" class="hidden">
+  <div class="top"><span>KEY SIGNAL SCANNER</span><span id="scanPlate">----</span></div>
+  <div class="value" id="scanValue">0%</div>
+  <div class="bars" id="scanBars"></div>
+  <div class="msg" id="scanMsg">SEARCHING...</div>
+</div>
+
+<div id="hack" class="hidden">
+  <div class="box">
+    <h2>FREQUENCY LOCK</h2>
+    <div class="sub">Lock the key signal: hit the needle inside the green band.</div>
+    <div class="dots" id="hackDots"></div>
+    <div class="track"><div class="wave"></div><div class="zone" id="hackZone"></div><div class="needle" id="hackNeedle"></div></div>
+    <div class="hint"><span><span class="key">SPACE</span> / <span class="key">E</span> lock</span><span><span class="key">ESC</span> give up</span></div>
+    <div class="result" id="hackResult"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const res = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'mars_chopshop';
+const post = (name, data) => fetch(`https://${res}/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) }).catch(() => {});
+
+/* ── job panel ── */
+let jobLeft = 0, jobTimer = null;
+function fmt(s) { s = Math.max(0, Math.floor(s)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+function job(d) {
+  if (!d.show) { $('job').classList.add('hidden'); clearInterval(jobTimer); return; }
+  $('job').classList.remove('hidden');
+  $('jobModel').textContent = d.model; $('jobPlate').textContent = d.plate;
+  $('jobAddress').textContent = d.address; $('jobStep').textContent = d.step;
+  jobLeft = d.left; clearInterval(jobTimer);
+  const tick = () => { $('jobTime').textContent = fmt(jobLeft); $('jobTime').classList.toggle('low', jobLeft < 300); jobLeft--; };
+  tick(); jobTimer = setInterval(tick, 1000);
+}
+
+/* ── scanner + beep ── */
+for (let i = 0; i < 20; i++) { const b = document.createElement('i'); b.style.height = `${30 + i * 3.5}%`; $('scanBars').appendChild(b); }
+let audio, beepTimer = null, signal = 0, scannerOn = false;
+function beep() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 600 + signal * 6; o.type = 'square';
+    g.gain.setValueAtTime(0.04, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.08);
+    o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.09);
+  } catch (e) {}
+}
+function beepLoop() {
+  clearTimeout(beepTimer);
+  if (!scannerOn) return;
+  if (signal > 3) beep();
+  beepTimer = setTimeout(beepLoop, signal >= 100 ? 150 : Math.max(180, 1400 - signal * 12));
+}
+function scanner(d) {
+  if (!d.show) { scannerOn = false; clearTimeout(beepTimer); $('scanner').classList.add('hidden'); return; }
+  const wasOn = scannerOn; scannerOn = true; signal = d.value || 0;
+  $('scanner').classList.remove('hidden');
+  $('scanner').classList.toggle('ready', !!d.ready);
+  $('scanValue').textContent = `${signal}%`;
+  $('scanPlate').textContent = d.plate || '----';
+  [...$('scanBars').children].forEach((b, i) => {
+    const on = signal >= (i + 1) * 5;
+    b.className = on ? (i >= 18 ? 'on max' : i >= 13 ? 'on hot' : 'on') : '';
+  });
+  $('scanMsg').textContent = d.ready ? 'SIGNAL LOCKED – PRESS E' : signal >= 70 ? 'STRONG SIGNAL – VERY CLOSE' : signal >= 30 ? 'SIGNAL RISING' : signal > 0 ? 'WEAK SIGNAL' : 'NO SIGNAL';
+  if (!wasOn) beepLoop();
+}
+
+/* ── frequency lock hack ── */
+let H = null;
+function hackStart(rounds) {
+  H = { rounds, i: 0, pos: 0, dir: 1, last: performance.now(), zone: [0, 0], roundStart: performance.now(), done: false };
+  $('hack').classList.remove('hidden'); $('hackResult').textContent = ''; $('hackResult').className = 'result';
+  $('hackDots').innerHTML = rounds.map(() => '<i></i>').join('');
+  nextRound(); requestAnimationFrame(frame);
+}
+function nextRound() {
+  const r = H.rounds[H.i];
+  const start = 10 + Math.random() * (80 - r.zone);
+  H.zone = [start, start + r.zone]; H.roundStart = performance.now();
+  $('hackZone').style.left = `${start}%`; $('hackZone').style.width = `${r.zone}%`;
+  [...$('hackDots').children].forEach((d, k) => d.className = k < H.i ? 'done' : k === H.i ? 'now' : '');
+}
+function frame(t) {
+  if (!H || H.done) return;
+  const r = H.rounds[H.i], dt = (t - H.last) / 1000; H.last = t;
+  H.pos += H.dir * r.speed * 100 * dt;
+  if (H.pos >= 100) { H.pos = 100; H.dir = -1; } if (H.pos <= 0) { H.pos = 0; H.dir = 1; }
+  $('hackNeedle').style.left = `${H.pos}%`;
+  if (t - H.roundStart > 8000) return finish(false);   // too slow
+  requestAnimationFrame(frame);
+}
+function lock() {
+  if (!H || H.done) return;
+  if (H.pos >= H.zone[0] && H.pos <= H.zone[1]) {
+    H.i++;
+    if (H.i >= H.rounds.length) return finish(true);
+    nextRound();
+  } else finish(false);
+}
+function finish(ok, silent) {
+  if (!H || H.done) return;
+  H.done = true;
+  $('hackResult').textContent = ok ? 'SIGNAL CLONED' : 'SIGNAL LOST';
+  $('hackResult').className = `result ${ok ? 'ok' : 'bad'}`;
+  [...$('hackDots').children].forEach((d, k) => d.className = ok || k < H.i ? 'done' : '');
+  setTimeout(() => { $('hack').classList.add('hidden'); if (!silent) post('hackDone', { ok }); H = null; }, 900);
+}
+window.addEventListener('keydown', (e) => {
+  if (!H) return;
+  if (e.code === 'Space' || e.code === 'KeyE') { e.preventDefault(); lock(); }
+  if (e.code === 'Escape') finish(false);
+});
+
+window.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.type === 'job') job(d);
+  else if (d.type === 'scanner') scanner(d);
+  else if (d.type === 'hack') hackStart(d.rounds);
+  else if (d.type === 'hackAbort') finish(false, true);
+});
+</script>
+</body>
+</html>

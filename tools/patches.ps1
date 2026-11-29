@@ -251,3 +251,12 @@ if ([IO.Directory]::Exists($oldScrap)) {
     [IO.Directory]::Delete($oldScrap, $true)
     Write-Host '   removed qbx_scrapyard (replaced by mars_toolmaster)'
 }
+
+# 25. qbx_vehiclekeys: the Chop Shop contract car (state bag "marsChop", spec T-2) opens only with
+#     the cloned key: no lockpick, no carjack, no hotwire / key search.
+Edit-File (Join-Path $Res '[qbx]\qbx_vehiclekeys\shared\vehicle-config.lua') {
+    param($t)
+    if ($t -match 'mars: chop contract car') { return $t }
+    return ([regex]::Replace($t, "(local findKeysChance = findConfigValue\(filteredConfig, 'findKeysChance', 1\.0\))(\r?\n)",
+        "`$1`$2    if Entity(vehicle).state.marsChop then carjackingImmune, lockpickImmune, findKeysChance = true, true, 0.0 end -- mars: chop contract car`$2", 1))
+}

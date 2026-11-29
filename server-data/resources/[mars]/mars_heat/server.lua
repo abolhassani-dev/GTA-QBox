@@ -343,5 +343,13 @@ exports('GetHeat', function(src) return players[src] and players[src].heat or 0 
 exports('GetTier', function(src) return Config.TierFor(players[src] and players[src].heat or 0) end)
 exports('AlertChance', alertChance)                       -- AlertChance(src, basePercent) -> percent
 exports('PoliceAlert', policeAlert)                       -- PoliceAlert(coords, title, text, radius)
+-- a message for on-duty police with no map location (e.g. a stolen car report: model + plate only)
+exports('PoliceNotice', function(title, text)
+    for _, id in ipairs(GetPlayers()) do
+        id = tonumber(id)
+        local cop, onduty = isPolice(id)
+        if cop and onduty then TriggerClientEvent('mars_heat:client:policeNotice', id, title, text) end
+    end
+end)
 exports('AddRep', addRep)                                 -- AddRep(src, 'drugs', 10)
 exports('GetRep', repInfo)                                -- GetRep(src, 'drugs') -> { xp, level, label, priceMult, acceptBonus }

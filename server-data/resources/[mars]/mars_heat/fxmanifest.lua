@@ -5,7 +5,7 @@ lua54 'yes'
 name 'mars_heat'
 author 'Mars Community 2'
 description 'Heat (how hot the police are on you) and criminal reputation (street, drugs) with perks'
-version '1.1.0'
+version '1.1.1'
 
 shared_scripts { '@ox_lib/init.lua', 'config.lua' }
 client_script 'client.lua'
