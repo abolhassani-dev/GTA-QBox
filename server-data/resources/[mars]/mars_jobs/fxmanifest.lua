@@ -5,7 +5,7 @@ lua54 'yes'
 name 'mars_jobs'
 author 'Mars Community 2'
 description 'Mars jobs: in-game job admin panel (/jobadmin) and legal work jobs'
-version '1.0.0'
+version '2.0.0'
 
 shared_scripts {
     '@ox_lib/init.lua',

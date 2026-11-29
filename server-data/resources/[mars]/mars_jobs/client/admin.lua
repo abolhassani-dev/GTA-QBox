@@ -51,6 +51,23 @@ local function openPlayer(p)
               onSelect = function() result(lib.callback.await('mars_jobs:admin:setDuty', false, p.id, not p.onduty)); openPlayers() end },
             { title = 'Fire (make unemployed)', icon = 'fa-solid fa-user-xmark',
               onSelect = function() result(lib.callback.await('mars_jobs:admin:setJob', false, p.id, 'unemployed', 0)); openPlayers() end },
+            { title = 'Guild XP ▸', description = 'Set the guild level of this character (for testing)', icon = 'fa-solid fa-medal', arrow = true,
+              onSelect = function()
+                  local opts = {}
+                  for _, g in ipairs(Config.Guilds) do
+                      opts[#opts + 1] = { title = g.label, icon = 'fa-solid fa-people-group', onSelect = function()
+                          local levels = {}
+                          for i, l in ipairs(Config.GuildLevels) do levels[#levels + 1] = { value = l.xp, label = ('Lv %d · %s (%d XP)'):format(i, l.label, l.xp) } end
+                          local input = lib.inputDialog(g.label, {
+                              { type = 'select', label = 'Jump to level', options = levels, clearable = true },
+                              { type = 'number', label = 'Or exact XP', min = 0 },
+                          })
+                          if input then result(lib.callback.await('mars_jobs:admin:setGuildXp', false, p.id, g.key, input[1] or input[2])) end
+                      end }
+                  end
+                  lib.registerContext({ id = 'mars_jobadmin_guildxp', title = 'Guild XP', menu = 'mars_jobadmin_player', options = opts })
+                  lib.showContext('mars_jobadmin_guildxp')
+              end },
         },
     })
     lib.showContext('mars_jobadmin_player')
@@ -227,7 +244,7 @@ local function openWorkJob(key)
     for _, f in ipairs(Config.EditableWorkFields) do
         if not f.kinds or f.kinds[w.kind] then
             options[#options + 1] = {
-                title = ('%s: %s'):format(f.label, tostring(w[f.key])), icon = 'fa-solid fa-sliders',
+                title = ('%s: %s'):format(f.label, tostring(w[f.key] or '-')), icon = 'fa-solid fa-sliders',
                 onSelect = function()
                     local input = lib.inputDialog(f.label, { { type = 'number', label = ('%s (%s – %s)'):format(f.label, f.min, f.max), default = w[f.key], min = f.min, max = f.max, required = true } })
                     if input then

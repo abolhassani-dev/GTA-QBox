@@ -63,7 +63,7 @@ Edit-File (Join-Path $Res '[qbx]\qbx_medical\config\client.lua') {
 Edit-File (Join-Path $Res '[qbx]\qbx_cityhall\config\shared.lua') {
     param($t)
     if ($t -match "pizza\s*=") { return $t }
-    $add = "bus = 'Bus Driver',`r`n            pizza = 'Pizza Delivery',`r`n            postal = 'GoPostal Courier',`r`n            electrician = 'Electrician',`r`n            vineyard = 'Vineyard Picker',`r`n            miner = 'Quarry Miner',`r`n            lumberjack = 'Lumberjack',"
+    $add = "bus = 'Bus Driver',`r`n            pizza = 'Pizza Delivery',`r`n            postal = 'GoPostal Courier',`r`n            vineyard = 'Vineyard Picker',`r`n            miner = 'Quarry Miner',`r`n            lumberjack = 'Lumberjack',"
     return ($t -replace "bus\s*=\s*'Bus Driver',", $add)
 }
 
@@ -237,4 +237,10 @@ Edit-File (Join-Path $Res '[qbx]\qbx_prison\server\main.lua') {
     if ($t -match 'mars: wait for ox_inventory') { return $t }
     return ([regex]::Replace($t, "(?s)exports\.ox_inventory:RegisterShop\('Canteen', \{(.*?)(\r?\n)\}\)",
         "CreateThread(function() -- mars: wait for ox_inventory (VMP)`$2    for _ = 1, 60 do`$2        if pcall(function() exports.ox_inventory:RegisterShop('Canteen', {`$1`$2        }) end) then return end`$2        Wait(1000)`$2    end`$2    print('^1[qbx_prison] could not register the canteen shop^0')`$2end)", 1))
+}
+
+# 23. City Hall: Electrician needs guild level 2 (spec 00-7), so it is not offered at City Hall
+Edit-File (Join-Path $Res '[qbx]\qbx_cityhall\config\shared.lua') {
+    param($t)
+    return ([regex]::Replace($t, "(?m)^\s*electrician\s*=\s*'Electrician',\r?\n", ''))
 }
