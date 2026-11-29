@@ -9,10 +9,32 @@ local function openShop()
         end
     end
     local state = lib.callback.await('mars_pawn:server:state', false)
-    if not state then return end
+    if not state then return lib.notify({ title = Config.ShopName, description = 'The shop is closed right now.', type = 'error' }) end
     isOpen = true
     SetNuiFocus(true, true)
     SendNUIMessage({ type = 'open', state = state, images = 'nui://ox_inventory/web/images/' })
+end
+
+-- police: read the owner's ledger (who sold what, last 24 hours)
+local function openLedger()
+    local rows = lib.callback.await('mars_pawn:server:ledger', false)
+    if not rows then return lib.notify({ title = Config.ShopName, description = 'Only on-duty police can see the ledger.', type = 'error' }) end
+    local options = {}
+    if #rows == 0 then options[1] = { title = 'No sales in the last 24 hours.', readOnly = true } end
+    for _, r in ipairs(rows) do
+        options[#options + 1] = {
+            title = ('%s – %d × %s'):format(r.name, r.count, r.item),
+            description = ('%s  ·  paid $%d'):format(r.when, r.total),
+            icon = 'fa-solid fa-book', readOnly = true,
+        }
+    end
+    lib.registerContext({ id = 'mars_pawn_ledger', title = 'Pawn shop ledger (last 24 h)', options = options })
+    lib.showContext('mars_pawn_ledger')
+end
+
+local function onDutyPolice()
+    local data = exports.qbx_core:GetPlayerData()
+    return data and data.job and data.job.type == Config.Police.jobType and data.job.onduty
 end
 
 local function closeShop()
@@ -64,6 +86,8 @@ CreateThread(function()
             SetModelAsNoLongerNeeded(Config.Npc.model)
             exports.ox_target:addLocalEntity(npc, {
                 { name = 'mars_pawn_open', icon = 'fa-solid fa-gem', label = ('Talk to %s'):format(Config.ShopName), distance = 2.5, onSelect = openShop },
+                { name = 'mars_pawn_ledger', icon = 'fa-solid fa-book', label = 'Check the sales ledger (police)', distance = 2.5,
+                  canInteract = onDutyPolice, onSelect = openLedger },
             })
         elseif not near and npc then
             exports.ox_target:removeLocalEntity(npc)

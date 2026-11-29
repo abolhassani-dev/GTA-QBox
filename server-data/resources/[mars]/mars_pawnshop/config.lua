@@ -3,15 +3,17 @@ Config = {}
 Config.ShopName = 'Mars Pawn & Gold'
 Config.Npc = { model = `s_m_m_highsec_01`, coords = vec4(412.34, 314.81, 103.13, 207.0) }
 Config.Blip = { sprite = 431, color = 5, scale = 0.8 }
-Config.Hours = { open = 0, close = 24 }       -- in-game hours; 0-24 = always open
+Config.Hours = { open = 8, close = 22 }       -- in-game hours; 0-24 = always open
 
 -- base price range per item (the shop pays somewhere in between)
 -- melt: what the smelter turns one unit into
 Config.Items = {
-    goldchain      = { min = 120, max = 180, category = 'Jewelry', melt = { goldbar = 1 } },
-    ['10kgoldchain'] = { min = 200, max = 280, category = 'Jewelry', melt = { goldbar = 2 } },
-    diamond_ring   = { min = 300, max = 420, category = 'Jewelry', melt = { diamond = 1, goldbar = 1 } },
-    rolex          = { min = 450, max = 650, category = 'Jewelry', melt = { diamond = 1, goldbar = 2 } },
+-- melt = { input = how many go in together, out = what comes out }. Melting is only worth
+-- ~15% more than selling (it takes time); it must never be worth more than buying back.
+    goldchain      = { min = 120, max = 180, category = 'Jewelry', melt = { input = 6, out = { goldbar = 1 } } },
+    ['10kgoldchain'] = { min = 200, max = 280, category = 'Jewelry', melt = { input = 4, out = { goldbar = 1 } } },
+    diamond_ring   = { min = 300, max = 420, category = 'Jewelry', melt = { input = 2, out = { diamond = 1 } } },
+    rolex          = { min = 450, max = 650, category = 'Jewelry', melt = { input = 3, out = { diamond = 1, goldbar = 1 } } },
     goldbar        = { min = 900, max = 1200, category = 'Precious' },
     diamond        = { min = 700, max = 950,  category = 'Precious' },
     painting       = { min = 500, max = 900,  category = 'Art' },
@@ -56,8 +58,10 @@ Config.Reputation = {
     },
 }
 
--- buy-back: what players sell goes into stock, others can buy it
-Config.BuyBack = { markup = 1.4, maxStock = 25 }
+-- buy-back: what players sell goes into stock, others can buy it.
+-- markup must stay above the best possible sale (max trust bonus x best haggle), or buying
+-- back and selling again makes free money. The admin panel can't go below minMarkup.
+Config.BuyBack = { markup = 2.0, minMarkup = 1.75, maxStock = 25 }
 
 -- black market: hidden tab, unlocked at this reputation level
 Config.BlackMarket = {
@@ -78,15 +82,18 @@ Config.HistorySize = 20
 -- smelter: melt jewelry into gold bars and diamonds
 Config.Smelter = { secondsPerUnit = 30, maxJobs = 3 }
 
--- big sales can make someone call the police
-Config.Police = { minValue = 4000, chance = 15, jobType = 'leo' }
+-- sales in the last windowMinutes are added up; every time they pass minValue someone may call the police
+Config.Police = { minValue = 4000, windowMinutes = 30, chance = 15, jobType = 'leo' }
+
+-- the owner writes down who sold what; on-duty police at the shop can read it
+Config.Ledger = { hours = 24, maxRows = 60 }
 
 -- editable in /pawnadmin
 Config.Editable = {
     { path = 'Hot.multiplier',              label = 'Hot item multiplier',      min = 1,   max = 5 },
     { path = 'Market.saturationPerUnit',    label = 'Price drop per unit sold', min = 0,   max = 0.2 },
     { path = 'Market.recoveryPerMinute',    label = 'Price recovery per minute', min = 0,  max = 0.2 },
-    { path = 'BuyBack.markup',              label = 'Buy-back markup',          min = 1,   max = 5 },
+    { path = 'BuyBack.markup',              label = 'Buy-back markup',          min = 1.75, max = 5 },
     { path = 'Smelter.secondsPerUnit',      label = 'Smelt time per unit (s)',  min = 1,   max = 3600 },
     { path = 'Police.chance',               label = 'Police tip-off chance %',  min = 0,   max = 100 },
     { path = 'Police.minValue',             label = 'Police tip-off min. sale $', min = 0, max = 1000000 },

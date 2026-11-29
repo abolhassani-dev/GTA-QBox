@@ -31,7 +31,7 @@
     $('shop-name').textContent = S.shop;
     $('cash').textContent = money(S.cash);
     const r = S.rep;
-    $('rep-label').textContent = `Lv ${r.level} · ${r.label}`;
+    $('rep-label').textContent = `Shop trust ${r.level} · ${r.label}`;
     $('rep-bonus').textContent = `+${Math.round(r.bonus * 100)}% prices`;
     if (r.nextXp) {
       const pct = ((r.xp - r.levelXp) / Math.max(1, r.nextXp - r.levelXp)) * 100;
@@ -39,7 +39,7 @@
       $('rep-next').textContent = `${money(r.xp).slice(1)} / ${money(r.nextXp).slice(1)} XP → ${r.nextLabel}`;
     } else {
       $('rep-fill').style.width = '100%';
-      $('rep-next').textContent = 'Max reputation';
+      $('rep-next').textContent = 'Max trust';
     }
     $('tab-black').textContent = S.black ? '✖ Back room' : '🔒 Back room';
   }
@@ -97,8 +97,8 @@
     $('collect').disabled = !S.smelter.some((x) => x.left <= 0);
 
     const g = $('melt-grid'); g.innerHTML = '';
-    const meltable = S.sell.filter((i) => i.melt && i.count > 0);
-    if (!meltable.length) g.appendChild(el('div', 'empty-msg', 'You have no jewelry to melt.'));
+    const meltable = S.sell.filter((i) => i.melt && i.count >= i.meltIn);
+    if (!meltable.length) g.appendChild(el('div', 'empty-msg', 'Not enough jewelry to melt. Gold Chain: 6, 10k Gold Chain: 4, Diamond Ring: 2, Rolex: 3.'));
     meltable.forEach((it) => {
       const c = el('div', 'card');
       c.appendChild(img(it.name));
@@ -128,7 +128,7 @@
   function renderBlack() {
     $('black-locked').classList.toggle('hidden', !!S.black);
     $('black-open').classList.toggle('hidden', !S.black);
-    $('black-why').textContent = `Reach reputation level ${S.rep.blackAt} (${S.rep.blackLabel}) and the owner might show you what is behind the curtain.`;
+    $('black-why').textContent = `Reach shop trust level ${S.rep.blackAt} (${S.rep.blackLabel}) and the owner might show you what is behind the curtain.`;
     if (!S.black) return;
     const g = $('black-grid'); g.innerHTML = '';
     S.black.forEach((it) => {
@@ -152,7 +152,7 @@
     di.src = imgBase + item.name + '.png';
     $('d-cat').textContent = { sell: item.category, buy: 'Buy-back', black: 'Back room', melt: 'Smelter' }[mode];
     $('d-name').textContent = item.label;
-    const max = mode === 'sell' || mode === 'melt' ? item.count : mode === 'buy' ? item.count : 10;
+    const max = mode === 'melt' ? Math.floor(item.count / item.meltIn) : mode === 'sell' || mode === 'buy' ? item.count : 10;
     const q = $('q'); q.max = Math.max(1, max); q.value = 1;
     const unit = mode === 'melt' ? 0 : item.price;
     $('d-unit').textContent = mode === 'melt' ? '—' : money(unit);
@@ -161,7 +161,7 @@
     if (mode === 'sell') {
       const sell = el('button', 'btn gold wide', 'SELL'); sell.onclick = () => act('sell', 0); a.appendChild(sell);
       const h = el('div', 'haggle');
-      S.haggle.list.forEach((x, i) => {
+      if (!item.annoyed) S.haggle.list.forEach((x, i) => {
         const b = el('button', 'btn small', 'Ask ' + x.label);
         const chance = Math.min(100, x.chance + (S.rep.level - 1) * (S.haggle.repBonus || 0));
         b.appendChild(el('small', '', `${chance}% chance`));
@@ -170,8 +170,8 @@
       });
       a.appendChild(h);
       $('d-note').textContent = item.annoyed
-        ? 'He is annoyed with you about this item — offers are lower for a few minutes.'
-        : 'Asking for more can pay off, but if he refuses he gets annoyed and lowers his offers on this item for a few minutes. Selling many at once lowers the price per unit.';
+        ? 'He is annoyed with you about this item: lower offers and no haggling for a few minutes.'
+        : 'Asking for more can pay off, but if he refuses he gets annoyed: lower offers and no haggling on this item for a few minutes. Selling many at once lowers the price per unit. He writes your name in his ledger.';
     } else if (mode === 'buy') {
       const b = el('button', 'btn gold wide', 'BUY'); b.onclick = () => act('buy'); a.appendChild(b);
       $('d-note').textContent = 'Second-hand goods, sold as seen.';
@@ -180,7 +180,7 @@
       $('d-note').textContent = 'No receipts. If anyone asks, you found it.';
     } else {
       const b = el('button', 'btn gold wide', 'PUT IN FURNACE'); b.onclick = () => act('melt'); a.appendChild(b);
-      $('d-note').textContent = 'Melting takes a while. Come back and collect your gold bars and diamonds from the Smelter tab.';
+      $('d-note').textContent = `${item.meltIn} × ${item.label} → ${item.meltOut}. Melting takes a while. Come back and collect it from the Smelter tab.`;
     }
     updateTotal();
     d.classList.add('open');
@@ -190,7 +190,7 @@
     if (!selected) return;
     const q = +$('q').value;
     $('q-val').textContent = q;
-    $('d-total').textContent = selected.mode === 'melt' ? `${q} unit(s)` : money(selected.item.price * q);
+    $('d-total').textContent = selected.mode === 'melt' ? `${q * selected.item.meltIn} in → ${q} batch(es)` : money(selected.item.price * q);
   }
 
   function closeDrawer() { $('drawer').classList.remove('open'); selected = null; }
