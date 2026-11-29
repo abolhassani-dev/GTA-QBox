@@ -916,3 +916,40 @@ lib.addCommand('drugshop', { help = 'Mars drugs: teleport to the seed shop', res
     local c = Config.Shop.coords
     SetEntityCoords(GetPlayerPed(src), c.x + 1.5, c.y, c.z + 1.0, false, false, false, false)
 end)
+
+-- ─────────────────────────────────────────────────────────────
+-- /give support (mars_give): drug items need a strain (and quality) to work
+-- ─────────────────────────────────────────────────────────────
+local function strainOptions(category)
+    local list = {}
+    for _, key in ipairs(Config.StrainOrder) do
+        local s = Config.Strains[key]
+        if s and (not category or s.category == category) then list[#list + 1] = { value = key, label = s.label } end
+    end
+    return list
+end
+
+local function productCategory(item)
+    if item == 'mars_joint' then return 'weed' end
+    for key, cat in pairs(Config.Categories) do
+        if item == cat.harvest or item == cat.dried or item == cat.product then return key end
+    end
+end
+
+-- returns nil (no metadata needed) or { strains = {...}, qualities = {...}|nil }
+exports('GiveOptions', function(item)
+    if item == 'mars_seed' then return { strains = strainOptions() } end
+    local cat = productCategory(item)
+    if not cat then return nil end
+    local q = {}
+    for _, x in ipairs(Config.Qualities) do q[#q + 1] = { value = x.key, label = x.label } end
+    return { strains = strainOptions(cat), qualities = q }
+end)
+
+exports('GiveMeta', function(item, strain, quality)
+    if not Config.Strains[strain] then return nil end
+    if item == 'mars_seed' then return Config.SeedMeta(strain, nil, 'shop') end
+    local cat = productCategory(item)
+    if not cat or Config.Strains[strain].category ~= cat or not Config.QualityByKey(quality) then return nil end
+    return Config.ProductMeta(strain, quality)
+end)

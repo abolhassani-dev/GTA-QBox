@@ -26,3 +26,10 @@ html, body { margin: 0; padding: 0; background: transparent; overflow: hidden;
 #suggestions li { color: #ddd; font-size: 13px; padding: 3px 10px; background: rgba(20, 14, 40, .8);
   border-inline-start: 3px solid #8b5cf6; margin-bottom: 2px; border-radius: 4px; }
 #suggestions li b { color: #c4b5fd; margin-inline-end: 8px; }
+
+/* /me and /do above the head */
+#overhead { position: fixed; inset: 0; pointer-events: none; }
+#overhead .oh { position: absolute; transform: translate(-50%, -100%); max-width: 320px; text-align: center; unicode-bidi: plaintext;
+  font-size: 15px; font-weight: 600; line-height: 1.3; text-shadow: 0 0 3px #000, 0 0 6px #000; white-space: normal; }
+#overhead .oh.me { color: #c882ff; }
+#overhead .oh.do { color: #78dca0; }

@@ -94,7 +94,7 @@ AddEventHandler('chat:addTemplate', function() end)
 RegisterNetEvent('chat:addTemplate')
 
 CreateThread(function()
-    SendNUIMessage({ type = 'config', fade = ChatConfig.FadeSeconds, max = ChatConfig.MaxMessages, maxLength = ChatConfig.MaxLength })
+    SendNUIMessage({ type = 'config', fade = ChatConfig.FadeSeconds, max = ChatConfig.MaxMessages, maxLength = ChatConfig.MaxLength, spam = ChatConfig.SpamSeconds })
     -- suggestions for client-side commands
     Wait(3000)
     TriggerServerEvent('mars_chat:server:ready')
@@ -107,6 +107,53 @@ end)
 
 AddEventHandler('onResourceStop', function(name)
     if name == GetCurrentResourceName() and isOpen then SetNuiFocus(false, false) end
+end)
+
+-- ─────────────────────────────────────────────────────────────
+-- /me and /do above the head (only if you can see that person)
+-- ─────────────────────────────────────────────────────────────
+local overhead = {}   -- [serverId] = { { text, kind, untilAt } ... }
+
+RegisterNetEvent('mars_chat:client:overhead', function(serverId, kind, text)
+    local list = overhead[serverId] or {}
+    table.insert(list, 1, { text = text, kind = kind, untilAt = GetGameTimer() + ChatConfig.Overhead.seconds * 1000 })
+    while #list > ChatConfig.Overhead.maxLines do table.remove(list) end
+    overhead[serverId] = list
+end)
+
+-- GTA's own text can't draw Persian letters, so the labels are drawn by the chat page (HTML)
+CreateThread(function()
+    local shown = false
+    while true do
+        local sleep = 500
+        if next(overhead) then
+            sleep = 0
+            local now, me = GetGameTimer(), PlayerPedId()
+            local labels = {}
+            for serverId, list in pairs(overhead) do
+                local player = GetPlayerFromServerId(serverId)
+                local ped = player ~= -1 and GetPlayerPed(player) or 0
+                for i = #list, 1, -1 do if list[i].untilAt < now then table.remove(list, i) end end
+                if #list == 0 or ped == 0 then
+                    overhead[serverId] = nil
+                elseif ped == me or HasEntityClearLosToEntity(me, ped, 17) then
+                    local head = GetPedBoneCoords(ped, 31086, 0.0, 0.0, 0.0)
+                    for i, line in ipairs(list) do
+                        local onScreen, x, y = World3dToScreen2d(head.x, head.y, head.z + 0.35 + (i - 1) * 0.12)
+                        if onScreen then
+                            labels[#labels + 1] = { x = x, y = y, kind = line.kind, text = line.text }
+                        end
+                    end
+                end
+            end
+            SendNUIMessage({ type = 'overhead', labels = labels })
+            shown = true
+        elseif shown then
+            SendNUIMessage({ type = 'overhead', labels = {} })
+            shown = false
+        end
+        Wait(sleep)
+    end
 end)
 
 print(('^2[mars_chat] client version %s loaded^0'):format(GetResourceMetadata(GetCurrentResourceName(), 'version', 0)))

@@ -4,6 +4,26 @@ end
 
 local openSearch
 
+-- drug items: pick strain (and quality) so the item works
+local function chooseAndGive(name, label, target, count, opts)
+    local fields = { { type = 'select', label = 'Strain', options = opts.strains, required = true } }
+    if opts.qualities then fields[2] = { type = 'select', label = 'Quality', options = opts.qualities, required = true, default = 'medium' } end
+    local input = lib.inputDialog(('Give %d × %s'):format(count, label), fields)
+    if not input then return false end
+    notify(lib.callback.await('mars_give:give', false, target, name, count, { strain = input[1], quality = input[2] }))
+    return true
+end
+
+local function give(target, it, count)
+    local ok, msg, opts = lib.callback.await('mars_give:give', false, target, it.name, count)
+    if msg == 'choose' then return chooseAndGive(it.name, it.label, target, count, opts) end
+    notify(ok, msg)
+end
+
+RegisterNetEvent('mars_give:client:choose', function(name, label, target, count, opts)
+    chooseAndGive(name, label, target, count, opts)
+end)
+
 local function openResults(query, target, count)
     local items = lib.callback.await('mars_give:search', false, query) or {}
     if #items == 0 then
@@ -20,7 +40,7 @@ local function openResults(query, target, count)
             title = it.label, description = it.name,
             image = ('nui://ox_inventory/web/images/%s.png'):format(it.name),
             onSelect = function()
-                notify(lib.callback.await('mars_give:give', false, target, it.name, count))
+                give(target, it, count)
                 openResults(query, target, count)
             end,
         }

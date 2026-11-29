@@ -6,7 +6,7 @@
   const sugBox = document.getElementById('suggestions');
   const resource = typeof GetParentResourceName === 'function' ? GetParentResourceName() : 'mars_chat';
 
-  let fadeMs = 10000, maxMessages = 100;
+  let fadeMs = 10000, maxMessages = 100, spamMs = 600, lastSent = 0;
   const suggestions = new Map();
   const history = [];
   let historyIndex = -1;
@@ -94,7 +94,12 @@
     if (e.key === 'Enter') {
       e.preventDefault();
       const msg = input.value.trim();
-      if (msg) { history.unshift(msg); if (history.length > 30) history.pop(); }
+      // too fast: keep the text in the box and say why (nothing is lost)
+      if (msg && Date.now() - lastSent < spamMs) {
+        addMessage({ color: [255, 110, 110], args: ['System', 'Slow down.'] });
+        return;
+      }
+      if (msg) { lastSent = Date.now(); history.unshift(msg); if (history.length > 30) history.pop(); }
       closeChat();
       post('send', { message: msg });
     } else if (e.key === 'Escape') {
@@ -127,10 +132,25 @@
         break;
       case 'removeSuggestion': suggestions.delete(d.name); break;
       case 'clear': messages.innerHTML = ''; break;
+      case 'overhead': {
+        const box = document.getElementById('overhead');
+        box.innerHTML = '';
+        (d.labels || []).forEach((l) => {
+          const div = document.createElement('div');
+          div.className = 'oh ' + (l.kind === 'do' ? 'do' : 'me');
+          div.dir = 'auto';
+          div.textContent = (l.kind === 'do' ? '** ' : '* ') + l.text;
+          div.style.left = (l.x * 100) + '%';
+          div.style.top = (l.y * 100) + '%';
+          box.appendChild(div);
+        });
+        break;
+      }
       case 'config':
         if (d.fade) fadeMs = d.fade * 1000;
         if (d.max) maxMessages = d.max;
         if (d.maxLength) input.maxLength = d.maxLength;
+        if (d.spam) spamMs = d.spam * 1000;
         break;
     }
   });
