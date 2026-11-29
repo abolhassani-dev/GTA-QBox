@@ -84,7 +84,8 @@ $Resources = @(
     @{ group='[qbx-crime]'; name='qbx_bankrobbery';  repo='Qbox-project/qbx_bankrobbery';  kind='source'; ref='main' }
     @{ group='[qbx-crime]'; name='qbx_jewelery';     repo='Qbox-project/qbx_jewelery';     kind='source'; ref='main' }
     @{ group='[qbx-crime]'; name='qbx_houserobbery'; repo='Qbox-project/qbx_houserobbery'; kind='source'; ref='main' }
-    @{ group='[qbx-crime]'; name='qbx_scrapyard';    repo='Qbox-project/qbx_scrapyard';    kind='source'; ref='main' }
+    # replaced by mars_toolmaster (T-1):
+    # @{ group='[qbx-crime]'; name='qbx_scrapyard';    repo='Qbox-project/qbx_scrapyard';    kind='source'; ref='main' }
     @{ group='[qbx-crime]'; name='qbx_streetraces';  repo='Qbox-project/qbx_streetraces';  kind='source'; ref='main' }
     # PHONE (npwd)
     @{ group='[phone]'; name='npwd';          repo='project-error/npwd';          kind='release'; version='3.14.3' }

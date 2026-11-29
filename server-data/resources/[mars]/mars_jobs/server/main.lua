@@ -273,6 +273,7 @@ lib.callback.register('mars_jobs:server:registerVehicle', function(src, netId)
     s.freshVeh = false
     deleteVehicle(s)
     s.veh = veh
+    Entity(veh).state:set('marsWork', true, true)   -- the scrapyard won't take work vehicles
     pcall(function() exports.qbx_vehiclekeys:GiveKeys(src, veh) end)
     return true
 end)

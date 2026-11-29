@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mars Tablet</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="root">
+<div class="device"><div class="screen">
+  <div class="status">
+    <span><b id="clock">--:--</b> &nbsp;·&nbsp; Mars Tablet</span>
+    <div class="right"><span>LS-NET</span><div class="batt"></div></div>
+    <button class="closebtn" id="closeBtn">ESC ✕</button>
+  </div>
+
+  <section class="home" id="home">
+    <h1 id="hello">Hello</h1>
+    <p class="sub" id="who"></p>
+    <div class="apps" id="apps"></div>
+    <div class="dock">Apps appear here for the jobs you have. More apps will come with new jobs.</div>
+  </section>
+
+  <section class="appview" id="tm">
+    <aside class="side">
+      <div class="brand"><div class="logo" id="tmLogo"></div><div><b>Tool Master</b><small>South Side Scrapyard</small></div></div>
+      <nav class="nav" id="nav"></nav>
+      <div class="me"><div class="avatar" id="meAvatar">?</div><div><b id="meName">…</b><small id="meRank">…</small></div></div>
+      <button class="homebtn" id="homeBtn">⟵ Home</button>
+    </aside>
+    <div class="main" id="main"><div class="loading">Loading…</div></div>
+  </section>
+  <div class="toast" id="toast"></div>
+</div></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

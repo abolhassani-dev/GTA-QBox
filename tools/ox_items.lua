@@ -722,4 +722,16 @@ return {
     ['mars_pot_fabric']  = { label = 'Fabric Pot',  weight = 300, stack = true, description = 'Empty grow pot. Water lasts longer. Single use.', client = { image = 'mars_pot_fabric.png' } },
     ['mars_pot_smart']   = { label = 'Smart Pot',   weight = 600, stack = true, description = 'Empty grow pot. Water lasts longer and +15% harvest. Single use.', client = { image = 'mars_pot_smart.png' } },
     ['mars_grow_lamp']   = { label = 'Grow Lamp',   weight = 3000, stack = true, description = 'Place it next to your plants so they grow at night (up to 4 plants).', client = { image = 'mars_grow_lamp.png' } },
+
+    -- Tool Master scrapyard + Mars Tablet (T-1)
+    ['mars_tablet']          = { label = 'Work Tablet',         weight = 800,   stack = false, description = 'Your job apps. Use it to open.' },
+    ['car_door']             = { label = 'Car Door',            weight = 15000, stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
+    ['car_wheel']            = { label = 'Car Wheel',           weight = 8000,  stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
+    ['car_hood']             = { label = 'Car Hood',            weight = 12000, stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
+    ['car_battery']          = { label = 'Car Battery',         weight = 6000,  stack = true, description = 'A car part. Mechanics and the scrapyard buy it.' },
+    ['car_engine']           = { label = 'Engine Block',        weight = 30000, stack = true, description = 'A heavy car part. Mechanics and the scrapyard buy it.' },
+    ['catalytic_converter']  = { label = 'Catalytic Converter', weight = 4000,  stack = true, description = 'Worth a lot at the scrapyard: there is platinum inside.' },
+    ['platinum_dust']        = { label = 'Platinum Dust',       weight = 100,   stack = true, description = 'Precious metal from recycled catalytic converters.' },
+    ['mechanic_toolbox']     = { label = 'Mechanic Toolbox',    weight = 5000,  stack = true, description = 'Tools to take car parts off.' },
+    ['angle_grinder']        = { label = 'Angle Grinder',       weight = 3000,  stack = true, description = 'Cuts through metal. Loud.' },
 }

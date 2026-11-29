@@ -91,13 +91,13 @@ Config.ReturnMinBody = 600.0   -- vehicle body health (0-1000) needed for the de
 Config.Guilds = {
     { key = 'law',       label = 'Law Enforcement',       jobs = { 'police', 'bcso', 'sasp' } },
     { key = 'ems',       label = 'Emergency Services',    jobs = { 'ambulance' } },
-    { key = 'auto',      label = 'Auto Guild',            jobs = { 'mechanic', 'tow' } },
+    { key = 'auto',      label = 'Auto Guild',            jobs = { 'mechanic', 'tow', 'toolmaster' } },
     { key = 'transport', label = 'Transport & Logistics', jobs = { 'pizza', 'postal', 'taxi', 'bus', 'trucker' } },
     { key = 'food',      label = 'Food & Agriculture',    jobs = { 'vineyard' } },
     { key = 'industry',  label = 'Industry & Resources',  jobs = { 'miner', 'lumberjack', 'electrician', 'garbage' } },
     { key = 'media',     label = 'Media & Entertainment', jobs = { 'reporter' } },
 }
-Config.HiredJobs = { police = true, bcso = true, sasp = true, ambulance = true, mechanic = true }
+Config.HiredJobs = { police = true, bcso = true, sasp = true, ambulance = true, mechanic = true, toolmaster = true }
 
 -- levels per guild: xp needed, pay bonus. XP = base pay x XpPerDollar (Mars work jobs only for now)
 Config.GuildLevels = {

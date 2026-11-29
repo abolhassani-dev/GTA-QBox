@@ -244,3 +244,10 @@ Edit-File (Join-Path $Res '[qbx]\qbx_cityhall\config\shared.lua') {
     param($t)
     return ([regex]::Replace($t, "(?m)^\s*electrician\s*=\s*'Electrician',\r?\n", ''))
 }
+
+# 24. the default qbx_scrapyard (free materials for listed cars) is replaced by mars_toolmaster (spec T-1)
+$oldScrap = Join-Path $Res '[qbx-crime]\qbx_scrapyard'
+if ([IO.Directory]::Exists($oldScrap)) {
+    [IO.Directory]::Delete($oldScrap, $true)
+    Write-Host '   removed qbx_scrapyard (replaced by mars_toolmaster)'
+}
